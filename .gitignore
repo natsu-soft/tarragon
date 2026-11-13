@@ -3,8 +3,7 @@
 *.o
 *.s
 *.exe
-*.gen
-*.gen.*
+*.gen *.gen.*
 *.mine
 .cache
 .sconsign.dblite
@@ -13,6 +12,7 @@ tarragon.json
 api-generator
 tarragon
 tests
+express
 unit-tests
 builtin-generator
 extension_api.json
