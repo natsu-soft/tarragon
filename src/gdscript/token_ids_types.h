@@ -170,7 +170,7 @@
 
 // NOTE: DONT TOUCH, RETARD.  ORDER MATTERS FOR keep_pair_p IN gdscript_shunt.c
 #define GDSCRIPT_ANNOTATIONS											\
-	X(ABSTRACT, "@abstract", 9) \
+	X(ABSTRACT,                     "@abstract",                    9)	\
 	X(EXPORT_CATEGORY,				"@export_category",				16) \
 	X(EXPORT_COLOR_NO_ALPHA,		"@export_color_no_alpha",		22) \
     X(EXPORT_CUSTOM,				"@export_custom",				14) \
@@ -196,12 +196,12 @@
 	X(EXPORT_STORAGE,				"@export_storage",				15) \
 	X(EXPORT_SUBGROUP,				"@export_subgroup",				16) \
 	X(EXPORT_TOOL_BUTTON,			"@export_tool_button",			18) \
-	X(EXPORT,						"@export",						7) \
-	X(ICON,							"@icon",						5) \
-	X(ONREADY,						"@onready",						8) \
-	X(RPC,							"@rpc",							4) \
+	X(EXPORT,						"@export",						7)	\
+	X(ICON,							"@icon",						5)	\
+	X(ONREADY,						"@onready",						8)	\
+	X(RPC,							"@rpc",							4)	\
 	X(STATIC_UNLOAD,				"@static_unload",				14) \
-	X(TOOL,							"@tool",						5) \
+	X(TOOL,							"@tool",						5)	\
 	X(WARNING_IGNORE_RESTORE,		"@warning_ignore_restore",		23) \
 	X(WARNING_IGNORE_STOP,			"@warning_ignore_stop",			20) \
 	X(WARNING_IGNORE,				"@warning_ignore",				15) \
@@ -311,7 +311,6 @@
 	X(STRING_NAME)							\
 	X(RESOURCE)								\
 	X(NODE_PATH)
-#endif
 
 #define PARSE_IDS \
 	X(HEADER) \
@@ -319,12 +318,15 @@
 	X(ANNOTATION_PARAMS) \
 	X(LAMBDA) \
 	X(VARARG) \
+	X(FUNC_SIG) \
 	X(TERNARY) \
-	X(FUNC) \
+	/* X(FUNC) \ */ \
+	X(FUNC_CALL) \
 	X(GROUP) \
 	X(DICT) \
 	X(ARRAY) \
 	X(INDEXED_ARRAY)
+#endif
 
 #if !defined(TOKEN_IDS_MACROS) && !defined(TOKEN_IDS_TYPES_H)
 #define TOKEN_IDS_TYPES_H
@@ -380,59 +382,8 @@ typedef enum __attribute__((packed)) token_id_t
 	GDSCRIPT_TOTAL_NUM
 } token_id_t;
 
-
 #ifdef DEFINE_TOKEN_PREDICATES
-
-#ifndef TOKEN_ID_PREDICATES
-#define TOKEN_ID_PREDICATES
-static inline uint8_t header_p(const token_id_t id)
-{
-	return GDSCRIPT_CLASS_NAME == id || GDSCRIPT_EXTENDS == id ||
-		GDSCRIPT_TOOL == id || GDSCRIPT_ABSTRACT == id;
-}
-
-static inline uint8_t assignment_p(const token_id_t id)
-{
-	return GDSCRIPT_ASSIGNMENT_POWER <= id && id <= GDSCRIPT_ASSIGNMENT;
-}
-
-static inline uint8_t binary_operator_p(const token_id_t id)
-{
-	return (GDSCRIPT_OP_IS <= id && id <= GDSCRIPT_OP_GREATER_THAN) ||
-		id == GDSCRIPT_COLON;
-}
-
-static inline uint8_t unary_operator_p(const token_id_t id)
-{
-	return GDSCRIPT_OP_NOT <= id && id <= GDSCRIPT_OP_BOOL_NOT;
-}
-
-static inline uint8_t identifier_or_literal_p(const token_id_t id)
-{
-	return id == GDSCRIPT_IDENTIFIER ||
-		(GDSCRIPT_NULL <= id && id <= GDSCRIPT_NAN) ||
-		(GDSCRIPT_INTEGER <= id && id <= GDSCRIPT_NODE_PATH);
-}
-
-static inline uint8_t annotation_p(const token_id_t id)
-{
-	return GDSCRIPT_ABSTRACT <= id && id <= GDSCRIPT_WARNING_IGNORE;
-}
-
-static inline uint8_t operator_arg_p(const token_id_t id)
-{
-	return identifier_or_literal_p(id) || id == GDSCRIPT_PERIOD || (PARSE_TERNARY <= id && id <= PARSE_INDEXED_ARRAY);
-}
-
-static inline uint8_t expression_p(const token_id_t id)
-{
-	return operator_arg_p(id) || (GDSCRIPT_OP_BITWISE_NOT <= id && id <= GDSCRIPT_OP_BOOL_NOT) ||
-		(GDSCRIPT_OP_IS <= id && id <= GDSCRIPT_OP_GREATER_THAN);
-}
-
-
-#endif /* End TOKEN_ID_PREDICATES */
-
-#endif /* End DEFINE_TOKEN_PREDICATES */
+#error #include "token_predicates.h"
+#endif
 
 #endif /* End TOKEN_IDS_TYPES_H */
