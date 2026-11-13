@@ -345,7 +345,7 @@ int32_t atom_ring_flush(struct atom_ring* ring, atom_ring_flush_func flush)
 		{
 			const int32_t head = load_ex(&ring->reading_head, acquire);
 			const int32_t tail = load_ex(&ring->tail, acquire);
-			const int32_t size = tail > head ? tail - head : tail + ring->size - head;
+			const int32_t size = tail >= head ? tail - head : tail + ring->size - head;
 			store_ex(&ring->reading_head, tail, release);
 			flush(ring->addr + head, size);
 			#ifdef ATOM_RING_BANDWIDTH_TEST
