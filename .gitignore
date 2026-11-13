@@ -3,7 +3,8 @@
 *.o
 *.s
 *.exe
-*.gen *.gen.*
+*.gen
+*.gen.*
 *.mine
 .cache
 .sconsign.dblite
