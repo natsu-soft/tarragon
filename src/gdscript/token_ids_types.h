@@ -7,7 +7,7 @@
 	X(COMMA,		 ",",	1)										\
 	X(ARROW,		 "->",	2)										\
 	X(COLON,		 ":",	1)										\
-	X(STRUCTURAL_COLON,	 ":",	1) /* NOTE: you dont really sneed it but u like it */ \
+	/* X(STRUCTURAL_COLON,	 ":",	1) */ /* NOTE: you dont really sneed it but u like it */ \
 	X(PAREN_OPEN,	 "(",	1)										\
 	X(BRACE_OPEN,	 "{",	1)										\
 	X(BRACKET_OPEN,	 "[",	1)										\
@@ -286,7 +286,7 @@
 	X(UNTERMINATED_STRING) \
 	X(IMPROPER_DEPTH) \
 	X(MIXED_LWS) \
-	X(UNKNOWN_ANNOTATION) /* NOTE: handle this in syntax_check() */	\
+	X(UNKNOWN_ANNOTATION) /* NOTE: handle these during parse */	\
 	X(UNKNOWN_GRAPH) \
 	X(PERVERTED_NUMBER) \
 	X(PERVERTED_BINARY) \
@@ -314,6 +314,7 @@
 
 #define PARSE_IDS \
 	X(HEADER) \
+	X(COLON) \
 	X(SCOPE) \
 	X(ANNOTATION_PARAMS) \
 	X(LAMBDA) \
@@ -325,7 +326,7 @@
 	X(GROUP) \
 	X(DICT) \
 	X(ARRAY) \
-	X(INDEXED_ARRAY)
+	X(INDEXED_ARRAY) // TODO: consider renaming to subscription
 #endif
 
 #if !defined(TOKEN_IDS_MACROS) && !defined(TOKEN_IDS_TYPES_H)
