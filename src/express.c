@@ -11,8 +11,8 @@
 #include "gdscript/token_ids_types.h"
 #include "gdscript/lex.h"
 #include "gdscript/parse.h"
-#include "gdscript/diagnostics.h"
 
+static void print_sexp(const source_data_t* src_data, const int32_t idx);
 static void print_parse_arrays(const char* src, const source_data_t* src_data);
 static void print_parse_table(const char* src, const source_data_t* src_data);
 
@@ -22,7 +22,6 @@ int main(int argc, char** argv)
 	LOG_INIT("express.log");
 	jobs_init(4, 4096);
 	jobs_add_initializer(stdout_ring_init);
-	jobs_add_initializer(diagnostics_init);
 	jobs_add_initializer(scratch_init);
 	jobs_add_initializer(workpad_init);
 	jobs_add_initializer(lex_init);
@@ -33,7 +32,7 @@ int main(int argc, char** argv)
 	arena_t* lex_work = workpad_checkout(lex_work_size(src_len));
 	source_data_t src_data = { .src = src, .path = "RewindAbility.gd", .src_len = src_len };
 	int32_t num = lex(&src_data, lex_arena, lex_work, src, src_len);
-	flush_diagnostics();
+	stdout_ring_flush();
 	if (num == 0)
 	{
 		ret = 1;
@@ -41,7 +40,7 @@ int main(int argc, char** argv)
 	}
 	arena_t* p_arena = workpad_checkout(parse_backing_size(num));
 	num = parse(&src_data, p_arena, lex_work);
-	print_parse_arrays(src, &src_data);
+	/* print_parse_arrays(src, &src_data); */
 	print_parse_table(src, &src_data);
 exit:
 	return ret;
@@ -56,22 +55,63 @@ static void print_parse_arrays(const char* src, const source_data_t* src_data)
 {
 	int16_t* depths = src_data->parse_depths;
 	int32_t* index = src_data->parse_to_token_indices + 1;
-	for (int32_t i = 1; i < src_data->num_parse_nodes; ++i, ++index)
+	for (int32_t i = 0; i < src_data->num_parse_nodes; ++i, ++index)
 	{
 		switch(parse_idx_to_token_id(src_data, i))
 		{
-#define X(ID) \
-			case PARSE_##ID:					\
-				printf("%d:<" #ID ">, ", depths[i]); \
-				break;
-			PARSE_IDS
-	#undef X
+		#define X(ID) \
+		case PARSE_##ID:					\
+			printf("%d:<" #ID ">, ", depths[i]); \
+			break;
+		PARSE_IDS
+		#undef X
+		case GDSCRIPT_NONE:
+			printf("%d:<GDSCRIPT_NONE>", depths[i]);
+			break;
+		case GDSCRIPT_FUNC:
+			printf("%d:<GDSCRIPT_FUNC>", depths[i]);
+			break;
 		case GDSCRIPT_LINE_END:
 			printf("%d:\n", depths[i]);
 			break;
 		default:
 			printf("%d:%.*s, ", depths[i], parse_idx_to_token_len(src_data, i), src + parse_idx_to_token_offset(src_data, i));
 		}
+	}
+}
+
+static void print_sexp(const source_data_t* src_data, const int32_t idx)
+{
+	const uint8_t children_p = parse_node_num_children(src_data, idx) > 0;
+	if (children_p)
+	{
+		putc('(', stdout);
+	}
+	switch(parse_idx_to_token_id(src_data, idx))
+	{
+	#define X(ID) case PARSE_##ID: printf("#" #ID); break;
+		PARSE_IDS
+	#undef X
+	case TOKEN_START: printf("TOKEN_START"); break;
+	case GDSCRIPT_LINE_END: printf("\\n"); break;
+	/* #define X(A,...) case GDSCRIPT_##A: printf("GDSCRIPT_" #A); break; */
+	/* GDSCRIPT_BUILTIN_TOKENS */
+	/* #undef X */
+	case GDSCRIPT_PAREN_OPEN: printf("#PAREN_OPEN"); break;
+	case GDSCRIPT_PAREN_CLOSE: printf("#PAREN_CLOSE"); break;
+	case GDSCRIPT_UNKNOWN_ANNOTATION: printf("#UNKNOWN_ANNOTATION"); break;
+	default:
+		printf("%.*s", parse_idx_to_token_len(src_data, idx), src_data->src + parse_idx_to_token_offset(src_data, idx));
+	}
+	if (children_p)
+	{
+		int32_t i = parse_node_child(src_data, idx);
+		do
+		{
+			putc(' ', stdout);
+			print_sexp(src_data, i);
+		} while((i = parse_node_next_sibling(src_data, i)));
+		putc(')', stdout);
 	}
 }
 
@@ -83,10 +123,13 @@ static void print_parse_table(const char* src, const source_data_t* src_data)
 	{
 		if (depths[i] == 0)
 		{
-			struct parse_node* node = parse_node(scratch_arena(16384), src_data, i);
+			print_sexp(src_data, i);
+			putc('\n', stdout);
+			putc('\n', stdout);
+			/* struct parse_node* node = parse_node(scratch_arena(16384), src_data, i); */
 			/* parse_node_sexp(node, token_table); */
-			parse_node_sexp(node, src_data);
-			printf("\n\n");
+			/* parse_node_sexp(node, src_data); */
+			/* printf("\n"); */
 		}
 		else if (0)
 		{

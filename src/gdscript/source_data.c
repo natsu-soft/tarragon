@@ -1,6 +1,79 @@
 #include "source_data.h"
 #include <stdlib.h>
+#include "../allocators/arena.h"
+#include "../strings.h"
 
+int32_t tab_len = 4;
+
+void get_src_range(struct src_range* dest, const source_data_t* src_data, int32_t offset, int32_t len)
+{
+	const char* src = src_data->src;
+	const int32_t src_len = src_data->src_len;
+	offset += len < 0 ? len : 0;
+	len = len < 0 ? - len : len;
+	int32_t line = 1;
+	int32_t col = 0;
+	for (int32_t i = 0; i < offset && i < src_len; ++i)
+	{
+		const char c = src[i];
+		line += c == '\n';
+		col = c == '\n' ? 0 : c == '\t' ? col + tab_len : col + 1;
+	}
+	dest->line0 = line;
+	dest->col0 = col;
+	for (int32_t i = offset; i < offset + len && i < src_len; ++i)
+	{
+		const char c = src[i];
+		line += c == '\n';
+		col = c == '\n' ? 0 : c == '\t' ? col + tab_len : col + 1;
+	}
+	dest->line1 = line;
+	dest->col1 = col;
+}
+
+void underline_src(arena_t* dest, const source_data_t* src_data, const struct src_range* range)
+{
+	const char* src = src_data->src;
+	const int32_t src_len = src_data->src_len;
+	int32_t line = 1;
+	int32_t i = 0;
+	for (; i < src_len && line < range->line0; ++i)
+	{
+		line += src[i] == '\n';
+	}
+	for (; line <= range->line1 && i <= src_len; ++line, ++i)
+	{
+		arena_build_string_printf(dest, "%5d | ", line);
+		const int32_t i0 = i;
+		for (; i < src_len && src[i] != '\n'; ++i) { ; }
+		// TODO: instead of copying in tabs insert 4 spaces
+		arena_build_string_puts(dest, &STRINGN(src + i0, i - i0));
+		arena_build_string_puts(dest, &STRINGN("\n      | ", 9));
+		const int32_t underline0 = line == range->line0 ? range->col0 : 0;
+		const int32_t underline1 = line == range->line1 ? range->col1 : i - i0;
+		// leading whitespace
+		for (int32_t c = 0; c < underline0 && i0 + c < src_len; ++c)
+		{
+			arena_build_string_putc(dest, src[i0 + c] == '\t' ? '\t' : ' ');
+		}
+		arena_build_string_putc(dest, '^');
+		for (int32_t c = underline0 + 1; c < underline1 && i0 + c < src_len; ++c)
+		{
+			if (src[i0 + c] != '\t')
+			{
+				arena_build_string_putc(dest, '~');
+			}
+			else
+			{
+				for (int32_t j = 0; j < tab_len; ++j)
+				{
+					arena_build_string_putc(dest, '~');
+				}
+			}
+		}
+		arena_build_string_putc(dest, '\n');
+	}
+}
 
 const int32_t parse_node_num_children(const source_data_t* source_data, const int32_t idx)
 {
@@ -17,7 +90,7 @@ const int32_t parse_node_num_children(const source_data_t* source_data, const in
 	return res;
 }
 
-const int32_t parse_node_first_child(const source_data_t* source_data, const int32_t idx)
+const int32_t parse_node_child(const source_data_t* source_data, const int32_t idx)
 {
 	int32_t res = 0;
 	if (0 < idx && idx < source_data->num_parse_nodes)
@@ -38,7 +111,7 @@ const int32_t parse_node_first_child(const source_data_t* source_data, const int
 	return res;
 }
 
-const int32_t parse_node_sibling(const source_data_t* source_data, const int32_t idx)
+const int32_t parse_node_next_sibling(const source_data_t* source_data, const int32_t idx)
 {
 	int32_t res = 0;
 	if (0 < idx && idx < source_data->num_parse_nodes)
@@ -57,21 +130,36 @@ const int32_t parse_node_sibling(const source_data_t* source_data, const int32_t
 	return res;
 }
 
-void parse_node_iterate_children(int32_t* child_idx, const source_data_t* src_data, const int32_t idx)
+const int32_t parse_node_parent(const source_data_t* source_data, const int32_t idx)
 {
-	*child_idx = *child_idx > 0 ? parse_node_sibling(src_data, *child_idx) :
-		parse_node_first_child(src_data, idx);
+	int32_t res = 0;
+	if (0 < idx && idx < source_data->num_parse_nodes && source_data->parse_depths[idx] > 0)
+	{
+		const int16_t* depths = source_data->parse_depths;
+		const int16_t depth = depths[idx];
+		int32_t i = idx + 1;
+		for (; i < source_data->num_parse_nodes && depths[i] >= depth; ++i) { ; }
+		res = i;
+	}
+	return res;
+}
 
+
+const int32_t parse_node_iterate_children(int32_t* child_idx, const source_data_t* src_data, const int32_t idx)
+{
+	*child_idx = *child_idx > 0 ? parse_node_next_sibling(src_data, *child_idx) :
+		parse_node_child(src_data, idx);
+	return *child_idx;
 }
 
 const token_id_t parse_idx_to_token_id(const source_data_t* source_data, const int32_t idx)
 {
-	token_id_t token_id = GDSCRIPT_NONE;
+	token_id_t res = GDSCRIPT_NONE;
 	if (0 < idx && idx < source_data->num_parse_nodes)
 	{
-		token_id = source_data->token_ids[source_data->parse_to_token_indices[idx]];
+		res = source_data->token_ids[source_data->parse_to_token_indices[idx]];
 	}
-	return token_id;
+	return res;
 }
 
 const int32_t parse_idx_to_token_offset(const source_data_t* source_data, const int32_t idx)

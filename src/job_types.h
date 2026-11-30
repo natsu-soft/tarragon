@@ -12,8 +12,7 @@ struct thread_context
 	uint32_t thread_mask;
 };
 
-typedef void (*job_func)(void* args, struct thread_context* ctx);
-
 typedef void (*init_func)(void);
+typedef void (*job_func)(void* args, struct thread_context* ctx);
 
 #endif /* End JOB_TYPES_H */

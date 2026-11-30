@@ -189,6 +189,7 @@ static inline int32_t wake_if_waiting(_Atomic(uint32_t)* state_ptr)
 	return res;
 }
 
+
 // NOTE: atom_ring_read & concurrent_read both zero read regions.
 // OLD: But -ONLY- atom_ring_concurrent_write checks if its writing into a zeroed region.
 
@@ -532,6 +533,66 @@ int32_t atom_ring_flushing_concurrent_write(struct atom_ring* ring, void* src, c
 	}
 	return ATOM_RING_EVICTED;
 }
+
+void* atom_ring_flushing_alloc_no_tail_update(struct atom_ring* ring, int32_t* tail0, int32_t* tail1, const int32_t size, atom_ring_flush_func flush)
+{
+	assert(0 < size);
+	assert(size <= ring->size - 1);
+	_Atomic(uint32_t)* const write_state = &ring->write_state;
+	uint32_t state = load_ex(write_state, acquire);
+	while (!(state & EVICTED))
+	{
+		while (!(state & EVICTED) && writeable_size(ring) < size)
+		{
+			state &= ~(LOCKED | EVICTED);
+			if (comp_swap_ex(write_state, &state, LOCKED | state, acquire, relaxed))
+			{
+				atom_ring_flush(ring, flush);
+				bump_unlock_and_wake(write_state, state);
+			}
+			uint32_t wait_state = state | WAITING;
+			if (!(state & EVICTED) && comp_swap_ex(write_state, &state, wait_state, acquire, relaxed))
+			{
+				sync_addr_wait((_Atomic(int32_t)*)write_state, (int32_t*)&wait_state);
+			}
+			state = load_ex(write_state, acquire);
+		}
+		state &= ~(LOCKED | EVICTED);
+		if (comp_swap_ex(write_state, &state, LOCKED | state, acquire, relaxed))
+		{
+			#ifdef ATOM_RING_BANDWIDTH_TEST
+			if (writeable_size(ring) < size)
+			{
+				fetch_or(write_state, ERR_STOP);
+				fetch_or(&ring->read_state, ERR_STOP);
+				assert(0 && "writing: lol nvm");
+			}
+			#endif
+			*tail0 = load_ex(&ring->writing_tail, acquire);
+			*tail1 = *tail0 + size & ring->size - 1;
+			store_ex(&ring->writing_tail, *tail1, release);
+			bump_unlock_and_wake(write_state, state);
+			#ifdef ATOM_RING_BANDWIDTH_TEST
+			cache_write(tail, tail1);
+			for (int32_t i = 0; i < size; ++i)
+			{
+				assert(ring->addr[tail + i] == 0x00);
+			}
+			#endif
+			return ring->addr + *tail0;
+		}
+		uint32_t wait_state = WAITING | state;
+		if (!(state & EVICTED) &&
+			comp_swap_ex(write_state, &state, wait_state, acquire, relaxed) &&
+			((state & LOCKED) || writeable_size(ring) < size))
+		{
+			sync_addr_wait((_Atomic(int32_t)*)write_state, (int32_t*)&wait_state);
+		}
+		state = load_ex(write_state, acquire);
+	}
+	return ATOM_RING_EVICTED;
+}
+
 
 void atom_ring_evict_all(struct atom_ring* ring)
 {

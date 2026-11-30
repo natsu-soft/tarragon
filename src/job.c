@@ -22,7 +22,8 @@ enum
 {
 	REGULAR_JOB = 0x00,
 	INITIALIZER = 0x01,
-	KILL_WORKER = 0x02
+	DISTRIBUTED = 0x02,
+	KILL_WORKER = 0x08
 };
 
 enum jobs_state
@@ -44,8 +45,20 @@ struct job
 		uint64_t bits;
 		void* fptr;
 	};
-	void* args;
-	uint64_t __false_sharing_padding[6]; // noticeably faster
+	union
+	{
+		struct
+		{
+			void* args;
+			uint64_t __false_sharing_padding[6]; // noticeably faster
+		};
+		struct // NOTE: unused
+		{
+			void* array;
+			int32_t elem_count;
+			int32_t elem_size;
+		};
+	};
 };
 
 static _Atomic(enum jobs_state) jobs_state = JOBS_ALIVE;
@@ -85,6 +98,15 @@ static void worker_main(struct thread_context* ctx)
 				init_func initializer = job.fptr;
 				initializer();
 			}
+			else if (job.tag == DISTRIBUTED)
+			{
+				job.tag = 0x00;
+				job_func job_function = job.fptr;
+				for (int32_t i = 0; i < job.elem_count; ++i)
+				{
+					job_function(job.array + i * job.elem_size, ctx);
+				}
+			}
 		}
 		else if (res != ATOM_RING_EVICTED)
 		{
@@ -109,7 +131,7 @@ void jobs_init(const int32_t num_threads, const int32_t min_job_ring_size)
 	/* assert(((uint64_t)&job_ring.read_state & 0x03) == 0); */
 	/* assert(((uint64_t)&job_ring.write_state & 0x03) == 0); */
 	/* memset(job_ring.addr, 0x00, 2 * job_ring.size); */
-	atomic_thread_fence(memory_order_release);
+	/* atomic_thread_fence(memory_order_release); */
 	job_vbuff = memalloc(PAGE_SIZE + 64 * KB * num_threads);
 	arena_t thread_setup_arena =
 	{
@@ -155,6 +177,35 @@ void jobs_add_arg(job_func job, void* args)
 {
 	struct job j = { .fptr = job, .args = args };
 	atom_ring_concurrent_write(&job_ring, &j, sizeof(j));
+}
+
+void jobs_distribute(job_func job, void* array, const int32_t elem_count, const int32_t elem_size)
+{
+	if (elem_count > num_worker_threads)
+	{
+		const int32_t stride = elem_count / num_worker_threads;
+		const int32_t rem = elem_count % num_worker_threads;
+		for (int32_t i = 0; i < num_worker_threads; ++i)
+		{
+			struct job j =
+			{
+				.fptr = job,
+				.array = array + i * elem_size * stride,
+				.elem_count = stride + (i < rem),
+				.elem_size = elem_size
+			};
+			j.tag = DISTRIBUTED;
+			atom_ring_concurrent_write(&job_ring, &j, sizeof(j));
+		}
+	}
+	else
+	{
+		for (int32_t i = 0; i < elem_count; ++i)
+		{
+			struct job j = { .fptr = job, .args = array + i * elem_size };
+			atom_ring_concurrent_write(&job_ring, &j, sizeof(j));
+		}
+	}
 }
 
 static inline void worker_sync(struct barrier* barrier, struct thread_context* ctx)

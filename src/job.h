@@ -13,6 +13,8 @@ void jobs_init(const int32_t num_threads, const int32_t min_job_ring_size);
 void jobs_add_initializer(init_func initializer);
 void jobs_add_noarg(job_func job);
 void jobs_add_arg(job_func job, void* args);
+/* void jobs_array(job_func job, void* args, const int32_t args_offset, const int32_t elem_size, const int32_t elem_count); */
+void jobs_distribute(job_func job, void* array, const int32_t elem_count, const int32_t elem_size);
 void jobs_sync(void);
 void jobs_finish(void);
 

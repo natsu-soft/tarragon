@@ -44,7 +44,7 @@ void flexer_init(void)
 	// graph map & keyword map
 	// unary triggers (use str arena)
 	int32_t size = 0;
-#define X(ID, STR, LEN) size += LEN;
+#define X(ID, STR, LEN, ...) size += LEN;
 	// graphs -- 256
 	GDSCRIPT_STRUCTURE
 	GDSCRIPT_OPERATORS
@@ -73,7 +73,7 @@ void flexer_init(void)
 	GDSCRIPT_STRUCTURE
 	GDSCRIPT_OPERATORS
 #undef X
-#define X(ID, STR, LEN) \
+#define X(ID, STR, LEN, ...) \
 	token_id_map_cache(&keyword_map, arena_push(&arena, STR, LEN), LEN, GDSCRIPT_##ID);
 	GDSCRIPT_KEYWORDS
 	GDSCRIPT_LITERALS
@@ -747,7 +747,7 @@ int32_t gdscript_flex(arena_t* arena, token_table_t* table, const char* src, con
 					const token_id_t peek_id = expected.size > 0 ? id_stack_peek(&expected) : GDSCRIPT_NONE;
 					const token_id_t id1 = num > 0 ? ids[num - 1] : GDSCRIPT_NONE;
 					/* const token_id_t id2 = num > 1 ? ids[num - 2] : GDSCRIPT_NONE; */
-					const token_id_t structural_delta = GDSCRIPT_STRUCTURAL_COLON - GDSCRIPT_COLON;
+					const token_id_t structural_delta = PARSE_COLON - GDSCRIPT_COLON;
 					id += (id == GDSCRIPT_COLON) * (peek_id != GDSCRIPT_NONE) * structural_delta;
 					const token_id_t comma_delta = GDSCRIPT_EXTRA_COMMA - GDSCRIPT_COMMA;
 					id += (id == GDSCRIPT_COMMA) * (id1 == GDSCRIPT_COMMA || id1 == GDSCRIPT_EXTRA_COMMA || expected.size == 0) * comma_delta;
@@ -1040,7 +1040,7 @@ int32_t gdscript_flex(arena_t* arena, token_table_t* table, const char* src, con
 	const token_id_t fake_delta = GDSCRIPT_SCOPE_OPEN - GDSCRIPT_FAKE_SCOPE_START;
 	const token_id_t or_delta = GDSCRIPT_OP_BOOL_OR - GDSCRIPT_OP_OR;
 	const token_id_t and_delta = GDSCRIPT_OP_BOOL_AND - GDSCRIPT_OP_AND;
-	const token_id_t structural = GDSCRIPT_COLON - GDSCRIPT_STRUCTURAL_COLON;
+	const token_id_t structural = GDSCRIPT_COLON - PARSE_COLON;
 	for (int32_t i = 0; i < num; ++i)
 	{
 		token_id_t id = ids[i];
@@ -1048,7 +1048,7 @@ int32_t gdscript_flex(arena_t* arena, token_table_t* table, const char* src, con
 		id += (id == GDSCRIPT_OP_OR) * or_delta;
 		id += (id == GDSCRIPT_OP_AND) * and_delta;
 		/* id += (id == GDSCRIPT_NOT) * not_delta; */ /* NOTE: not is so fucked I have to shunt first before promoting to OP_BOOL_NOT */
-		id += (id == GDSCRIPT_STRUCTURAL_COLON) * structural;
+		id += (id == PARSE_COLON) * structural;
 		ids[i] = id;
 	}
 	/* const token_id_t fake_delta = GDSCRIPT_SCOPE_START - GDSCRIPT_FAKE_SCOPE_START; */

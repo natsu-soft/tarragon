@@ -1,6 +1,7 @@
 @tool
 @abstract
-class_name RewindAbility extends PlayerAbility
+class_name RewindAbility
+extends PlayerAbility
 	1 + 2 + 3
 
 @export_range(1.0, 10.0);
@@ -11,20 +12,23 @@ class_name RewindAbility extends PlayerAbility
 var rewind_timescale: float = 2.0
 @export_range(1.0, 10.0) var recording_length: float = 10.0
 @onready var snapshots: Array[PlayerMovement.Snapshot] = []
-@onready var length: float = 0.0
+@onready var length: float = 0.0; var foo = 100
 @onready var rewinding: bool = false
+var rewinding: bool = false; var rewinding: bool = false
 
 var foo = 10; const lmao = 500
 
+@lmao(1.0, 10.0) var foo: bool = true
+
 # NOTE DISABLE COLLISION
-func lmao() -> bool: var a := lol(); var b = 500 + 22; return True if False else True
+func lmao() -> Foo.Bar.Baz : var a := lol(); var b = 500 + 22; return True if False else True
 
 func _ready() -> void:
 	super()
 	await owner.ready
 	# airborne = movement.get_node("Airborne") func _process(delta: float) -> void:
-	super(delta)
-	var foo := "lol lmao even"
+	super(delta) #lmao
+	var foo := "lol lmao even b"
 	var input: bool = Input.is_action_just_pressed("rewind")
 	if rewinding:
 		tick_rewinding(delta, input)
@@ -89,13 +93,13 @@ func brother(a,
 	return
 	return [1 , 2, 3 ]
 
-var b = [((guh)]
+var b = [((guh)] # lol lmao even
 
 # func lerp_snapshots(s0: Snapshot, s1: Snapshot, weight: float) -> void:
 # 	player.global_position = s0.position.lerp(s1.position, weight)
 # 	player.velocity= s0.velocity.lerp(s1.velocity, weight)
 
-10.0 \
+10.0.500 \
 .9 # also a number
 
 ==
@@ -137,3 +141,5 @@ bro.lol.lmao(a if True || (True && !False) else b ** 2 3)
 	@tool
 		@export_range(1.0, 10.0)
 var eof: float = 10.0
+
+(1 + 2 * 3, 4, 5, 6)

@@ -65,7 +65,7 @@ static token_id_t* unary_preceders = NULL;
 void init_lexer(void)
 {
 	int32_t l = 0;
-#define X(_, __, LEN) l += LEN;
+#define X(_, __, LEN, ...) l += LEN;
 	GDSCRIPT_BUILTIN_TOKENS
 #undef X
 	const size_t size0 = sizeof *builtin.tokens + sizeof *builtin.lens + sizeof *builtin.ids;
@@ -80,7 +80,7 @@ void init_lexer(void)
 	};
 	int32_t i = 0;
 	char* str;
-#define X(ENUM, STR, LEN)												\
+#define X(ENUM, STR, LEN, ...)												\
 	builtin.tokens[i] = char_arena.addr + char_arena.size;	\
 	str = STR; \
 	arena_push(&char_arena, str, LEN);								\

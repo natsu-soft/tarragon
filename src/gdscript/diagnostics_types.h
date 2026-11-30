@@ -3,51 +3,39 @@
 
 #include <stdint.h>
 
-#define ERROR_DIAGNOSTICS								  \
-	X(UNTERMINATED_STRING, "Unterminated string!") \
-	X(UNKNOWN_ANNOTATION, "Unknown annotation!") \
-	X(LWS_USE_TABS, "Bad leading whitespace. Indent with tabs.") \
-	X(LWS_USE_SPACES, "Bad leading whitespace. Indent with spaces.") \
-	X(BAD_TOPNODE, "seriously, how did this happen?") \
-	X(BAD_HEADER_NODE, "seriously, how did this happen? BUT IN THE HEADER") \
-	X(NON_LEADING_TOOL, "@tool must be at the very start of this script!") \
-	X(MULTIPLE_CLASS_NAMES, "'class_name' can only occur once per script")										\
-	X(MULTIPLE_EXTENDS, "'extends' can only occur once per script")										\
-	X(CLASS_NAME_IN_BODY, "'class_name' must be at the top of the script")										\
-	X(EXTENDS_IN_BODY, "'extends' must be at the top of the script")										\
-	X(NO_ABSTRACT_TOOLS_ANNOTATION, "@astract cannot follow @tool") \
-	X(BAD_CLASS_NAME, "class name must be an identifier") \
-	X(BAD_SUBCLASS_NAME, "subclass name must be an identifier") \
-	X(TOKENS_AFTER_CLASS_NAME, "no additional tokens allowed after class identifier") \
-	X(PERVERTED_NUMBER, "Malformed number literal.") \
-	X(MISSING_EXPONENT, "Missing exponent in number literal.") \
-	X(PERVERTED_BINARY, "Malformed binary literal.") \
-	X(PERVERTED_HEXADECIMAL, "Malformed hexadecimal literal.") \
-	X(MISSING_PAREN_CLOSE, "Missing closing ')'.") \
-	X(MISSING_BRACE_CLOSE, "Missing closing '}'.") \
-	X(MISSING_BRACKET_CLOSE, "Missing closing ']'.") \
-	X(TOKENS_AFTER_CONTINUATION, "Unexpected tokens after line continuation.") \
-	X(EXTRA_PAREN_CLOSE, "Extra closing ')'.") \
-	X(EXTRA_BRACE_CLOSE, "Extra closing '}'.") \
-	X(EXTRA_BRACKET_CLOSE, "Extra closing ']'.") \
+#define ERR_UNTERMINATED_STRING			DIAGNOSTIC_ERROR, "Unterminated string!"
+#define ERR_UNKNOWN_ANNOTATION			DIAGNOSTIC_ERROR, "Unknown annotation: '%.*s'!"
+#define ERR_LWS_USE_TABS					DIAGNOSTIC_ERROR, "Bad leading whitespace. Indent with tabs."
+#define ERR_LWS_USE_SPACES				DIAGNOSTIC_ERROR, "Bad leading whitespace. Indent with spaces."
+#define ERR_BAD_TOPNODE					DIAGNOSTIC_ERROR, "seriously, how did this happen?"
+#define ERR_BAD_HEADER_NODE				DIAGNOSTIC_ERROR, "seriously, how did this happen? BUT IN THE HEADER"
+#define ERR_LATE_TOOL						DIAGNOSTIC_ERROR, "@tool must be at the very start of this script!"
+#define ERR_MULTIPLE_CLASS_NAMES			DIAGNOSTIC_ERROR, "'class_name' can only occur once per script"
+#define ERR_MULTIPLE_EXTENDS				DIAGNOSTIC_ERROR, "'extends' can only occur once per script"
+#define ERR_CLASS_NAME_IN_BODY			DIAGNOSTIC_ERROR, "'class_name' must be at the top of the script"
+#define ERR_EXTENDS_IN_BODY				DIAGNOSTIC_ERROR, "'extends' must be at the top of the script"
+#define ERR_NO_ABSTRACT_TOOLS_ANNOTATION	DIAGNOSTIC_ERROR, "@astract cannot follow @tool"
+#define ERR_BAD_CLASS_NAME				DIAGNOSTIC_ERROR, "class name must be an identifier"
+#define ERR_BAD_SUBCLASS_NAME				DIAGNOSTIC_ERROR, "subclass name must be an identifier"
+#define ERR_TOKENS_AFTER_CLASS_NAME		DIAGNOSTIC_ERROR, "no additional tokens allowed after class identifier"
+#define ERR_PERVERTED_NUMBER				DIAGNOSTIC_ERROR, "Malformed number literal: '%.*s'."
+#define ERR_MISSING_EXPONENT				DIAGNOSTIC_ERROR, "Missing exponent in number literal."
+#define ERR_PERVERTED_BINARY				DIAGNOSTIC_ERROR, "Malformed binary literal."
+#define ERR_PERVERTED_HEXADECIMAL			DIAGNOSTIC_ERROR, "Malformed hexadecimal literal."
+#define ERR_MISSING_PAREN_CLOSE			DIAGNOSTIC_ERROR, "Missing closing ')'."
+#define ERR_MISSING_BRACE_CLOSE			DIAGNOSTIC_ERROR, "Missing closing '}'."
+#define ERR_MISSING_BRACKET_CLOSE			DIAGNOSTIC_ERROR, "Missing closing ']'."
+#define ERR_TOKENS_AFTER_CONTINUATION		DIAGNOSTIC_ERROR, "Unexpected tokens after line continuation."
+#define ERR_EXTRA_PAREN_CLOSE				DIAGNOSTIC_ERROR, "Extra closing '"
+#define ERR_EXTRA_BRACE_CLOSE				DIAGNOSTIC_ERROR, "Extra closing '}'."
+#define ERR_EXTRA_BRACKET_CLOSE			DIAGNOSTIC_ERROR, "Extra closing ']'."
 
-#define WARNING_DIAGNOSTICS
-
-#define NOTE_DIAGNOSTICS
-
-enum __attribute__((packed)) diagnostic_msg
+enum __attribute__((packed)) diagnostic_level
 {
-	DIAGNOSTIC_NONE = 0,
-#define X(ID,...) DIAGNOSTIC_##ID,
-	ERROR_DIAGNOSTICS
-#undef X
-#define X(ID,...) DIAGNOSTIC_##ID,
-	WARNING_DIAGNOSTICS
-#undef X
-#define X(ID,...) DIAGNOSTIC_##ID,
-	NOTE_DIAGNOSTICS
-#undef X
-	DIAGNOSTIC_SIZE
+	DIAGNOSTIC_NONE = 0x00,
+	DIAGNOSTIC_NOTE = 0x01,
+	DIAGNOSTIC_WARN = 0x02,
+	DIAGNOSTIC_ERROR = 0x04,
 };
 
 

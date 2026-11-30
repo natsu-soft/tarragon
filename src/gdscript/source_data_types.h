@@ -17,10 +17,14 @@ typedef struct source_data_t
 	int32_t num_parse_nodes;
 } source_data_t;
 
-struct line_col
+static source_data_t test_src = { .path = "test_src" };
+
+struct src_range
 {
-	int32_t line;
-	int32_t col;
+	int32_t line0;
+	int32_t line1;
+	int32_t col0;
+	int32_t col1;
 };
 
 

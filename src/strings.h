@@ -2,6 +2,7 @@
 #define STRINGS_H
 
 #include <stdint.h>
+#include <string.h>
 #include "strings_types.h"
 
 

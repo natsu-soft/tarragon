@@ -309,7 +309,7 @@ static void check_bounds_api_map(api_map_t* api_map)
 				}
 				switch (operator)
 				{
-#define X(A, STR, LEN) case GDSCRIPT_##A: assert(0 && "unexpected operator" STR); break;
+#define X(A, STR, LEN, ...) case GDSCRIPT_##A: assert(0 && "unexpected operator" STR); break;
 					GDSCRIPT_NOT_OPERATORS
 #undef X
 				}

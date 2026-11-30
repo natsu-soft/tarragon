@@ -5,11 +5,10 @@
 #include <stdbool.h>
 #include "../allocators/scratch.h"
 #include "../memery.h"
+#include "diagnostics_types.h"
 #include "token_ids_types.h"
 #include "token_id_map.h"
-#include "diagnostics.h"
 #include "../stdout_ring.h"
-/* #include "../cursor.h" */
 #include "../strings.h"
 #include "../allocators/arena.h"
 #include "../macro_stack.h"
@@ -262,7 +261,7 @@ void lex_init(void)
 		token_id_map_cache(&grapheme_map, arena_push(&arena, STR, LEN), LEN, GDSCRIPT_##ENUM);
 		GDSCRIPT_GRAPHEMES
 #undef X
-#define X(ENUM, STR, LEN) \
+#define X(ENUM, STR, LEN, ...) \
 	token_id_map_cache(&keyword_map, arena_push(&arena, STR, LEN), LEN, GDSCRIPT_##ENUM);
 	GDSCRIPT_KEYWORD_OPERATORS
 	GDSCRIPT_KEYWORDS
@@ -276,7 +275,7 @@ void lex_init(void)
 		assert(token_id_map_fetch(&grapheme_map, STR, LEN) == GDSCRIPT_##ENUM); \
 		GDSCRIPT_GRAPHEMES
 #undef X
-#define X(ENUM, STR, LEN) \
+#define X(ENUM, STR, LEN, ...) \
 		assert(token_id_map_fetch(&keyword_map, STR, LEN) == GDSCRIPT_##ENUM);
 		GDSCRIPT_KEYWORD_OPERATORS
 		GDSCRIPT_KEYWORDS
@@ -407,11 +406,11 @@ static int8_t scan_lws(int32_t* cursor, uint8_t* lex_state, const char* src, con
 			*lex_state |= c == ' ' ? LWS_SPACES : LWS_TABS;
 			if ((*lex_state & LWS_MASK) != LWS_BOTH_ERR)
 			{
-				*bad_lws = c;
 				continue;
 			}
 			else
 			{
+				*bad_lws = c;
 				return MIXED_LWS;
 			}
 		}
@@ -423,21 +422,30 @@ static int8_t scan_lws(int32_t* cursor, uint8_t* lex_state, const char* src, con
 	return 0;
 }
 
-static void bad_lws_diagnostics(const char bad_lws, const char* src, const int32_t length)
+static void bad_lws_diagnostics(const char bad_lws, const source_data_t* src_data)
 {
+	const char* src = src_data->src;
+	const int32_t length = src_data->src_len;
 	uint8_t lws_mask = LWS_NONE;
 	for (int i = 0; i < length; ++i)
 	{
 		const char c = src[i];
-		if (!(c == ' ' || c == '\t'))
+		if (c != ' ' && c != '\t')
 		{
 			for (; i < length && src[i] != '\n'; ++i);
 		}
 		else if (c == bad_lws)
 		{
 			const int32_t i0 = i;
-			for (; i < length && src[i] == bad_lws; ++i);
-			diagnostics_add(DIAGNOSTIC_LWS_USE_TABS + bad_lws == ' ', src, length, "TODO: path", i0, i - i0);
+			for (; i < length && src[i] == c; ++i);
+			if (bad_lws == ' ')
+			{
+				stdout_diagnostic(src_data, i0, i - i0, __FILE__, __LINE__, ERR_LWS_USE_TABS);
+			}
+			else
+			{
+				stdout_diagnostic(src_data, i0, i - i0, __FILE__, __LINE__, ERR_LWS_USE_SPACES);
+			}
 		}
 	}
 }
@@ -731,7 +739,7 @@ int32_t lex(source_data_t* src_data, arena_t* backing_arena, arena_t* work_arena
 		}
 		else if (scan_lws(&cursor, &lws_state, src, length, &bad_lws) == MIXED_LWS)
 		{
-			bad_lws_diagnostics(bad_lws, src, length);
+			bad_lws_diagnostics(bad_lws, src_data);
 			src_data->num_tokens = 0;
 			return 0;
 		}
@@ -791,53 +799,55 @@ static void token_diagnostics(int32_t* n, int32_t* offsets, int32_t* lens, token
 	const int32_t src_len = src_data->src_len;
 	const uint8_t missing_delta = GDSCRIPT_MISSING_PAREN_CLOSE - GDSCRIPT_PAREN_CLOSE;
 	// NOTE: last token is GDSCRIPT_EOF, so skip it (ergo *n - 2)
+	#define X(...) stdout_diagnostic(src_data, offsets[i], lens[i], __FILE__, __LINE__, __VA_ARGS__)
 	for (int32_t i = *n - 2; i >= 0; --i)
 	{
 		switch(ids[i])
 		{
 		case GDSCRIPT_UNTERMINATED_STRING:
-			diagnostics_add(DIAGNOSTIC_UNTERMINATED_STRING, src, src_len, path, offsets[i], lens[i]);
+			X(ERR_UNTERMINATED_STRING);
 			ids[i] = GDSCRIPT_STRING;
-			break;
+            break;
 		case GDSCRIPT_PERVERTED_NUMBER:
-			diagnostics_add(DIAGNOSTIC_PERVERTED_NUMBER, src, src_len, path, offsets[i], lens[i]);
+			/* X(ERR_PERVERTED_NUMBER, lens[i], src_data + offsets[i]); */
+			X(ERR_PERVERTED_NUMBER, lens[i], src + offsets[i]);
 			ids[i] = GDSCRIPT_FLOAT;
 			break;
 		case GDSCRIPT_MISSING_EXPONENT:
-			diagnostics_add(DIAGNOSTIC_MISSING_EXPONENT, src, src_len, path, offsets[i], lens[i]);
+			X(ERR_MISSING_EXPONENT);
 			ids[i] = GDSCRIPT_FLOAT;
 			break;
 		case GDSCRIPT_PERVERTED_BINARY:
-			diagnostics_add(DIAGNOSTIC_PERVERTED_BINARY, src, src_len, path, offsets[i], lens[i]);
+			X(ERR_PERVERTED_BINARY);
 			ids[i] = GDSCRIPT_INTEGER;
 			break;
 		case GDSCRIPT_PERVERTED_HEXADECIMAL:
-			diagnostics_add(DIAGNOSTIC_PERVERTED_HEXADECIMAL, src, src_len, path, offsets[i], lens[i]);
+			X(ERR_PERVERTED_HEXADECIMAL);
 			ids[i] = GDSCRIPT_INTEGER;
 			break;
 		case GDSCRIPT_MISSING_PAREN_CLOSE:
-			diagnostics_add(DIAGNOSTIC_MISSING_PAREN_CLOSE, src, src_len, path, offsets[i], lens[i]);
+			X(ERR_MISSING_PAREN_CLOSE);
 			ids[i] -= missing_delta;
 			break;
 		case GDSCRIPT_MISSING_BRACE_CLOSE:
-			diagnostics_add(DIAGNOSTIC_MISSING_BRACE_CLOSE, src, src_len, path, offsets[i], lens[i]);
+			X(ERR_MISSING_BRACE_CLOSE);
 			ids[i] -= missing_delta;
 			break;
 		case GDSCRIPT_MISSING_BRACKET_CLOSE:
-			diagnostics_add(DIAGNOSTIC_MISSING_BRACKET_CLOSE, src, src_len, path, offsets[i], lens[i]);
+			X(ERR_MISSING_BRACKET_CLOSE);
 			ids[i] -= missing_delta;
 			break;
 		case GDSCRIPT_TOKENS_AFTER_CONTINUATION:
-			diagnostics_add(DIAGNOSTIC_TOKENS_AFTER_CONTINUATION, src, src_len, path, offsets[i], lens[i]);
+			X(ERR_TOKENS_AFTER_CONTINUATION);
 			goto remove_token;
 		case GDSCRIPT_EXTRA_PAREN_CLOSE:
-			diagnostics_add(DIAGNOSTIC_EXTRA_PAREN_CLOSE, src, src_len, path, offsets[i], lens[i]);
+			X(ERR_EXTRA_PAREN_CLOSE);
 			goto remove_token;
 		case GDSCRIPT_EXTRA_BRACE_CLOSE:
-			diagnostics_add(DIAGNOSTIC_EXTRA_BRACE_CLOSE, src, src_len, path, offsets[i], lens[i]);
+			X(ERR_EXTRA_BRACE_CLOSE);
 			goto remove_token;
 		case GDSCRIPT_EXTRA_BRACKET_CLOSE:
-			diagnostics_add(DIAGNOSTIC_EXTRA_BRACKET_CLOSE, src, src_len, path, offsets[i], lens[i]);
+			X(ERR_EXTRA_BRACKET_CLOSE);
 			goto remove_token;
 		}
 		continue;
@@ -847,4 +857,5 @@ static void token_diagnostics(int32_t* n, int32_t* offsets, int32_t* lens, token
 		memmove(ids + i, ids + i + 1, (*n - i - 1) * sizeof *ids);
 		--(*n);
 	}
+	#undef X
 }

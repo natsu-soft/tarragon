@@ -3,7 +3,8 @@
 #include <assert.h>
 #include <stdlib.h>
 #include "lex.h"
-#include "diagnostics.h"
+#include "../strings.h"
+#include "../stdout_ring.h"
 #include "parse.h"
 #include "token_ids.h"
 #include "token_ids_types.h"
@@ -114,7 +115,7 @@ void print_allman(const char* src, const int32_t* offsets, const int32_t* lens, 
 			/* printf("$SEMIC\n"); */
 			newline = 1;
 			break;
-		case GDSCRIPT_STRUCTURAL_COLON:
+		case PARSE_COLON:
 			printf(":: ");
 			break;
 		case GDSCRIPT_FAKE_SCOPE_START:
@@ -287,9 +288,9 @@ int gdscript_suite_test(int argc, char** argv)
 	arena_t* lex_work = workpad_checkout(lex_work_size(src_len));
 	source_data_t source_data = {.src = src, .path = "RewindAbility.gd", .src_len = src_len };
 	MICROTIME(num_tokens = lex(&source_data, lex_arena, lex_work, src, src_len);)
+	stdout_ring_flush();
 	if(num_tokens == 0)
 	{
-		flush_diagnostics();
 		return 0;
 	}
 	printf("tokens: %d, src size: %d, token_size: %d, max size: %d\n", num_tokens, src_len, num_tokens * 7, 8 * src_len + 4096);

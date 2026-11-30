@@ -281,7 +281,7 @@ void api_map_audit(const api_map_t* map)
 #define X(ENUM, STR, LEN) case GDSCRIPT_##ENUM: printf("%d: %.*s", i, LEN, STR); break;
 					GDSCRIPT_OPERATORS
 #undef X
-#define X(ENUM, STR, LEN) case GDSCRIPT_##ENUM:					\
+#define X(ENUM, STR, LEN, ...) case GDSCRIPT_##ENUM:					\
 					printf("NON-OPERATOR: '%.*s'\n", LEN, STR);	\
 					fflush(stdout);								\
 					assert(0 && "UNKNOWN OPERATOR");			\

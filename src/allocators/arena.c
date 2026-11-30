@@ -118,27 +118,39 @@ string* arena_build_string_putc(arena_t* arena, const char c)
 	return (string*)arena;
 }
 
-string* arena_build_string_vsprintf(arena_t* arena, char* format, ...)
+string* arena_build_string_printf(arena_t* arena, char* format, ...)
 {
 	va_list va_args;
 	va_start(va_args, format);
-	const int32_t size = vsnprintf(NULL, 0, format, va_args) + 1;
+	const int32_t size = vsnprintf(NULL, 0, format, va_args);
 	va_end(va_args);
-	if (size > 1)
+	if (size > 0)
 	{
-		if (arena->size + size > arena->cap)
+		if (arena->size + size + 1 > arena->cap)
 		{
-			arena_grow(arena, arena->size + size);
+			arena_grow(arena, arena->size + size + 1);
 		}
 		va_start(va_args, format);
-		vsnprintf((char*)arena->addr + arena->size, size, format, va_args);
+		vsnprintf((char*)arena->addr + arena->size, size + 1, format, va_args);
 		va_end(va_args);
-		arena->size += size - 1; // exclude '\0'
+		arena->size += size; // exclude '\0'
 	}
 	return (string*)arena;
 }
 
-
+string* arena_build_string_vnprintf(arena_t* arena, const int32_t size, char* format, va_list va_args)
+{
+	if (size > 0)
+	{
+		if (arena->size + size + 1> arena->cap)
+		{
+			arena_grow(arena, arena->size + size + 1);
+		}
+		vsnprintf((char*)arena->addr + arena->size, size + 1, format, va_args);
+		arena->size += size; // exclude '\0'
+	}
+	return (string*)arena;
+}
 
 void* arena_pop(arena_t* arena, const int32_t bytes)
 {

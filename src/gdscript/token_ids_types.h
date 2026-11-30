@@ -170,41 +170,41 @@
 
 // NOTE: DONT TOUCH, RETARD.  ORDER MATTERS FOR keep_pair_p IN gdscript_shunt.c
 #define GDSCRIPT_ANNOTATIONS											\
-	X(ABSTRACT,                     "@abstract",                    9)	\
-	X(EXPORT_CATEGORY,				"@export_category",				16) \
-	X(EXPORT_COLOR_NO_ALPHA,		"@export_color_no_alpha",		22) \
-    X(EXPORT_CUSTOM,				"@export_custom",				14) \
-	X(EXPORT_DIR,					"@export_dir",					11) \
-	X(EXPORT_ENUM,					"@export_enum",					12) \
-	X(EXPORT_EXP_EASING,			"@export_exp_easing",			18) \
-	X(EXPORT_FILE,					"@export_file",					12) \
-	X(EXPORT_FLAGS_2D_NAVIGATION,	"@export_flags_2d_navigation",	27) \
-	X(EXPORT_FLAGS_2D_PHYSICS,		"@export_flags_2d_physics",		24) \
-	X(EXPORT_FLAGS_2D_RENDER,		"@export_flags_2d_render",		23) \
-	X(EXPORT_FLAGS_3D_NAVIGATION,	"@export_flags_3d_navigation",	27) \
-	X(EXPORT_FLAGS_3D_PHYSICS,		"@export_flags_3d_physics",		24) \
-	X(EXPORT_FLAGS_3D_RENDER,		"@export_flags_3d_render",		23) \
-	X(EXPORT_FLAGS_AVOIDANCE,		"@export_flags_avoidance",		23) \
-	X(EXPORT_FLAGS,					"@export_flags",				13) \
-	X(EXPORT_GLOBAL_DIR,			"@export_global_dir",			18) \
-	X(EXPORT_GLOBAL_FILE,			"@export_global_file",			19) \
-	X(EXPORT_GROUP,					"@export_group",				13) \
-	X(EXPORT_MULTILINE,				"@export_multiline",			17) \
-	X(EXPORT_NODE_PATH,				"@export_node_path",			17) \
-	X(EXPORT_PLACEHOLDER,			"@export_placeholder",			19) \
-	X(EXPORT_RANGE,					"@export_range",				13) \
-	X(EXPORT_STORAGE,				"@export_storage",				15) \
-	X(EXPORT_SUBGROUP,				"@export_subgroup",				16) \
-	X(EXPORT_TOOL_BUTTON,			"@export_tool_button",			18) \
-	X(EXPORT,						"@export",						7)	\
-	X(ICON,							"@icon",						5)	\
-	X(ONREADY,						"@onready",						8)	\
-	X(RPC,							"@rpc",							4)	\
-	X(STATIC_UNLOAD,				"@static_unload",				14) \
-	X(TOOL,							"@tool",						5)	\
-	X(WARNING_IGNORE_RESTORE,		"@warning_ignore_restore",		23) \
-	X(WARNING_IGNORE_STOP,			"@warning_ignore_stop",			20) \
-	X(WARNING_IGNORE,				"@warning_ignore",				15) \
+	X(ABSTRACT,                     "@abstract",                    9, 0, 0) \
+	X(TOOL,							"@tool",						5,	0, 0) \
+	X(EXPORT_CATEGORY,				"@export_category",				16, 1, 1) \
+	X(EXPORT_COLOR_NO_ALPHA,		"@export_color_no_alpha",		22, 0, 0) \
+    X(EXPORT_CUSTOM,				"@export_custom",				14, 2, 3) \
+	X(EXPORT_DIR,					"@export_dir",					11, 0, 0) \
+	X(EXPORT_ENUM,					"@export_enum",					12, 1, -1) \
+	X(EXPORT_EXP_EASING,			"@export_exp_easing",			18, 0, -1) \
+	X(EXPORT_FILE,					"@export_file",					12, 0, -1) \
+	X(EXPORT_FLAGS_2D_NAVIGATION,	"@export_flags_2d_navigation",	27, 0, 0) \
+	X(EXPORT_FLAGS_2D_PHYSICS,		"@export_flags_2d_physics",		24, 0, 0) \
+	X(EXPORT_FLAGS_2D_RENDER,		"@export_flags_2d_render",		23, 0, 0) \
+	X(EXPORT_FLAGS_3D_NAVIGATION,	"@export_flags_3d_navigation",	27, 0, 0) \
+	X(EXPORT_FLAGS_3D_PHYSICS,		"@export_flags_3d_physics",		24, 0, 0) \
+	X(EXPORT_FLAGS_3D_RENDER,		"@export_flags_3d_render",		23, 0, 0) \
+	X(EXPORT_FLAGS_AVOIDANCE,		"@export_flags_avoidance",		23, 0, 0) \
+	X(EXPORT_FLAGS,					"@export_flags",				13, 1, -1) \
+	X(EXPORT_GLOBAL_DIR,			"@export_global_dir",			18, 0, 0) \
+	X(EXPORT_GLOBAL_FILE,			"@export_global_file",			19, 0, -1) \
+	X(EXPORT_GROUP,					"@export_group",				13, 1, 2) \
+	X(EXPORT_MULTILINE,				"@export_multiline",			17, 0, -1) \
+	X(EXPORT_NODE_PATH,				"@export_node_path",			17, 0, -1) \
+	X(EXPORT_PLACEHOLDER,			"@export_placeholder",			19, 1, 1) \
+	X(EXPORT_RANGE,					"@export_range",				13, 2, -1) \
+	X(EXPORT_STORAGE,				"@export_storage",				15, 0, 0) \
+	X(EXPORT_SUBGROUP,				"@export_subgroup",				16, 1, 2) \
+	X(EXPORT_TOOL_BUTTON,			"@export_tool_button",			18, 1, 2) \
+	X(EXPORT,						"@export",						7,	0, 0) \
+	X(ICON,							"@icon",						5,	1, 1) \
+	X(ONREADY,						"@onready",						8,	0, 0) \
+	X(RPC,							"@rpc",							4,	0, 4) \
+	X(STATIC_UNLOAD,				"@static_unload",				14, 0, 0) \
+	X(WARNING_IGNORE_RESTORE,		"@warning_ignore_restore",		23, 1, -1) \
+	X(WARNING_IGNORE_STOP,			"@warning_ignore_stop",			20, 1, -1) \
+	X(WARNING_IGNORE,				"@warning_ignore",				15, 1, -1) \
 
 #define GDSCRIPT_KEYWORDS \
 	X(IF,         "if",				2) \

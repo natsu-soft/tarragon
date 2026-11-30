@@ -3,72 +3,19 @@
 #include <assert.h>
 #include <stdarg.h>
 #include <stdio.h>
+#include "allocators/arena.h"
+#include "allocators/scratch.h"
 #include "memery.h"
 #include "sync_addr.h"
+#include "atom_ring.h"
 #include "atomics.h"
-
-// NOTE: alignment MATTERS
-static struct
-{
-	uint8_t* addr;
-	// double-word
-	uint32_t size; // speed NOW
-	int32_t fd;
-	// double-word
-	// pre-transaction values
-	_Atomic(int32_t) head;
-	_Atomic(int32_t) tail;
-	// double-word
-	_Atomic(int32_t) write_state;
-	_Atomic(int32_t) read_state;
-	// double-word
-	_Atomic(int32_t) writing_tail;
-} o_ring = {0};
+#include "gdscript/source_data.h"
 
 #define STDOUT_RING_SIZE 32768
 
-enum
-{
-	FREE		= 0x00,
-	LOCKED		= 0x01,
-	WAITING		= 0x02,
-};
 
-static inline int32_t unlock_and_wake(_Atomic(int32_t)* state_ptr)
-{
-	int32_t res = 0;
-	if (fetch_and_ex(state_ptr, ~LOCKED, acq_rel) & WAITING)
-	{
-		res = sync_addr_wake_all(state_ptr);
-	}
-	return res;
-}
+struct atom_ring o_ring = {0};
 
-static inline int32_t wake_if_only_waiting(_Atomic(int32_t)* state_ptr)
-{
-	int32_t res = 0;
-	if (fetch_and_ex(state_ptr, ~WAITING, acq_rel) == WAITING)
-	{
-		res = sync_addr_wake_all(state_ptr);
-	}
-	return res;
-}
-
-static inline const int32_t writeable_size(void)
-{
-	const int32_t head = load_ex(&o_ring.head, acquire);
-	const int32_t tail = load_ex(&o_ring.writing_tail, acquire);
-	/* const int32_t dir = load_ex(&o_ring->direction, acquire); */
-	/* return head <= size ? size - (tail - head) : head - tail; */
-	return  tail >= head ? STDOUT_RING_SIZE - (tail - head) - 1 : head - tail - 1;
-}
-
-static inline const int32_t readable_size(void)
-{
-	const int32_t head = load_ex(&o_ring.head, acquire);
-	const int32_t tail = load_ex(&o_ring.tail, acquire);
-	return tail >= head ? tail - head : tail + STDOUT_RING_SIZE - head;
-}
 
 void stdout_ring_init(void)
 {
@@ -81,56 +28,43 @@ void stdout_ring_free(void)
 	ring_unmap((struct ring_buffer*)&o_ring);
 }
 
+static inline void print_all(char* str, int32_t len)
+{
+	printf("%.*s", len, str);
+	fflush(stdout);
+}
+
+static inline int32_t wake_if_waiting(_Atomic(uint32_t)* state_ptr)
+{
+	int32_t res = 0;
+	if (fetch_and_ex(state_ptr, ~0x02, acq_rel) & 0x02)
+	{
+		res = sync_addr_wake_all(state_ptr);
+	}
+	return res;
+}
+
 int32_t stdout_ring_printf(char* format, ...)
 {
 	va_list va_args;
 	va_start(va_args, format);
-	const int32_t size = snprintf(NULL, 0, format, va_args);
-	assert(0 < size);
-	if (size < STDOUT_RING_SIZE)
+	// return lenght excludes '\0'
+	const int32_t size = vsnprintf(NULL, 0, format, va_args);
+	assert(size > 0);
+	if (size + 1 < STDOUT_RING_SIZE)
 	{
-		_Atomic(int32_t)* const write_state = &o_ring.write_state;
-		int32_t state = load_ex(write_state, acquire);
-		for (;;)
+		char* dest = (char*)ATOM_RING_EVICTED;
+		int32_t tail0;
+		int32_t tail1;
+		do
 		{
-			state &= ~LOCKED;
-			if (comp_swap_ex(write_state, &state, LOCKED | state, acq_rel, acquire))
-			{
-				while (writeable_size() < size)
-				{
-					state = load_ex(&o_ring.read_state, acquire) & ~LOCKED;
-					if (comp_swap_ex(&o_ring.read_state, &state, LOCKED | state, acq_rel, acquire))
-					{
-						const int32_t head = load_ex(&o_ring.head, acquire);
-						const int32_t head1 = head + size & STDOUT_RING_SIZE - 1;
-						assert(fwrite(o_ring.addr + head, 1, size, stdout) == size);
-						store_ex(&o_ring.head, head1, release);
-						unlock_and_wake(&o_ring.read_state);
-						break;
-					}
-					int32_t wait_state = WAITING | state;
-					if (comp_swap_ex(&o_ring.read_state, &state, wait_state, acq_rel, acquire))
-					{
-						sync_addr_wait(&o_ring.read_state, &wait_state);
-					}
-				}
-				const int32_t tail = load_ex(&o_ring.writing_tail, acquire);
-				const int32_t tail1 = tail + size & STDOUT_RING_SIZE - 1;
-				store_ex(&o_ring.writing_tail, tail1, release);
-				unlock_and_wake(write_state);
-				vsprintf((char*)(o_ring.addr + tail), format, va_args);
-				while (load_ex(&o_ring.tail, acquire) != tail)
-				{ ; }
-				store_ex(&o_ring.tail, tail1, release);
-				break;
-			}
-			int32_t wait_state = WAITING | state;
-			if (comp_swap_ex(write_state, &state, wait_state, acq_rel, acquire))
-			{
-				sync_addr_wait(write_state, &wait_state);
-			}
-			state = load_ex(write_state, acquire);
-		}
+			dest = atom_ring_flushing_alloc_no_tail_update(&o_ring, &tail0, &tail1, size, print_all);
+		} while(dest == ATOM_RING_EVICTED);
+		assert(vsnprintf(dest, size + 1, format, va_args) == size);
+		while(load_ex(&o_ring.tail, acquire) != tail0)
+		{ ; }
+		store_ex(&o_ring.tail, tail1, release);
+		wake_if_waiting(&o_ring.read_state);
 	}
 	else
 	{
@@ -147,48 +81,19 @@ int32_t stdout_ring_puts(const string* str)
 	assert(0 < size);
 	if (size < STDOUT_RING_SIZE)
 	{
-		_Atomic(int32_t)* const write_state = &o_ring.write_state;
-		int32_t state = load_ex(write_state, acquire);
-		for (;;)
+
+		char* dest = (char*)ATOM_RING_EVICTED;
+		int32_t tail0;
+		int32_t tail1;
+		do
 		{
-			state &= ~LOCKED;
-			if (comp_swap_ex(write_state, &state, LOCKED | state, acq_rel, acquire))
-			{
-				while (writeable_size() < size)
-				{
-					state = load_ex(&o_ring.read_state, acquire) & ~LOCKED;
-					if (comp_swap_ex(&o_ring.read_state, &state, LOCKED | state, acq_rel, acquire))
-					{
-						const int32_t head = load_ex(&o_ring.head, acquire);
-						const int32_t head1 = head + size & STDOUT_RING_SIZE - 1;
-						assert(fwrite(o_ring.addr + head, 1, size, stdout) == size);
-						store_ex(&o_ring.head, head1, release);
-						unlock_and_wake(&o_ring.read_state);
-						break;
-					}
-					int32_t wait_state = WAITING | state;
-					if (comp_swap_ex(&o_ring.read_state, &state, wait_state, acq_rel, acquire))
-					{
-						sync_addr_wait(&o_ring.read_state, &wait_state);
-					}
-				}
-				const int32_t tail = load_ex(&o_ring.writing_tail, acquire);
-				const int32_t tail1 = tail + size & STDOUT_RING_SIZE - 1;
-				store_ex(&o_ring.writing_tail, tail1, release);
-				unlock_and_wake(write_state);
-				memcpy(o_ring.addr + tail, str->chars, size);
-				while (load_ex(&o_ring.tail, acquire) != tail)
-				{ ; }
-				store_ex(&o_ring.tail, tail1, release);
-				break;
-			}
-			int32_t wait_state = WAITING | state;
-			if (comp_swap_ex(write_state, &state, wait_state, acq_rel, acquire))
-			{
-				sync_addr_wait(write_state, &wait_state);
-			}
-			state = load_ex(write_state, acquire);
-		}
+			dest = atom_ring_flushing_alloc_no_tail_update(&o_ring, &tail0, &tail1, size, print_all);
+		} while(dest == ATOM_RING_EVICTED);
+		memcpy(dest, str->chars, size);
+		while(load_ex(&o_ring.tail, acquire) != tail0)
+		{ ; }
+		store_ex(&o_ring.tail, tail1, release);
+		wake_if_waiting(&o_ring.read_state);
 	}
 	else
 	{
@@ -197,32 +102,46 @@ int32_t stdout_ring_puts(const string* str)
 	return size;
 }
 
-int32_t stdout_ring_flush(void)
+int32_t stdout_diagnostic(const source_data_t* src_data, const int32_t offset, const int32_t len, char* origin_file, const int32_t origin_line, const enum diagnostic_level lvl, char* format, ...)
 {
-	_Atomic(int32_t)* const read_state = &o_ring.read_state;
-	int32_t state = load_ex(read_state, acquire);
-	for(;;)
+	assert(lvl != DIAGNOSTIC_NONE);
+	arena_t* dest = scratch_arena(4096);
+	struct src_range range;
+	get_src_range(&range, src_data, offset, len);
+	switch(lvl)
 	{
-		state &= ~LOCKED;
-		if (comp_swap_ex(read_state, &state, LOCKED | state, acq_rel, acquire))
-		{
-			const int32_t size = readable_size();
-			if (size > 0)
-			{
-				const int32_t head = load_ex(&o_ring.head, acquire);
-				const int32_t head1 = head + size & STDOUT_RING_SIZE - 1;
-				assert(fwrite(o_ring.addr + head, 1, size, stdout) == size);
-				store_ex(&o_ring.head, head1, release);
-			}
-			unlock_and_wake(read_state);
-			return size;
-		}
-		int32_t wait_state = WAITING | state;
-		if (comp_swap_ex(read_state, &state, wait_state, acq_rel, acquire))
-		{
-			sync_addr_wait(read_state, &wait_state);
-		}
-		state = load_ex(read_state, acquire);
+	case DIAGNOSTIC_ERROR:
+		arena_build_string_printf(dest, "%s:%d:%d: \e[31merror:\e[39m ", src_data->path, range.line0, range.col0);
+		break;
+	case DIAGNOSTIC_WARN:
+		arena_build_string_printf(dest, "%s:%d:%d: \e[33mwarning:\e[39m ", src_data->path, range.line0, range.col0);
+		break;
+	case DIAGNOSTIC_NOTE:
+		arena_build_string_printf(dest, "%s:%d:%d: \e[32mnote:\e[39m ", src_data->path, range.line0, range.col0);
+		break;
 	}
+	va_list va_args;
+	va_start(va_args, format);
+	const int32_t size = vsnprintf(NULL, 0, format, va_args);
+	va_end(va_args);
+	va_start(va_args, format);
+	arena_build_string_vnprintf(dest, size, format, va_args);
+	va_end(va_args);
+	arena_build_string_putc(dest, '\n');
+	if (origin_file != NULL)
+	{
+		arena_build_string_printf(dest, "> from %s:%d\n", origin_file, origin_line);
+	}
+	/* arena_build_string_vsprintf(dest, "\tline0: %d, line1: %d, col0: %d, col1: %d\n", range.line0, range.line1, range.col0, range.col1); */
+	if (src_data != &test_src)
+	{
+		underline_src(dest, src_data, &range);
+	}
+	stdout_ring_puts((string*)dest);
 }
 
+
+int32_t stdout_ring_flush(void)
+{
+	atom_ring_flush(&o_ring, print_all);
+}
