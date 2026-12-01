@@ -46,29 +46,45 @@ void underline_src(arena_t* dest, const source_data_t* src_data, const struct sr
 		arena_build_string_printf(dest, "%5d | ", line);
 		const int32_t i0 = i;
 		for (; i < src_len && src[i] != '\n'; ++i) { ; }
-		// TODO: instead of copying in tabs insert 4 spaces
-		arena_build_string_puts(dest, &STRINGN(src + i0, i - i0));
+		int32_t j0 = i0;
+		for (int32_t j = i0; j < i; ++j)
+		{
+			/* if (src[j] != '\t') { arena_build_string_putc(dest, src[j]); } */
+			if (src[j] != '\t') { continue; }
+			else
+			{
+				/* const int32_t len = j - j0 - 1; */
+				/* arena_build_string_puts(dest, &STRINGN(src + j0, len > 0 ? len : 0)); */
+				arena_build_string_puts(dest, &STRINGN(src + j0, j - j0));
+				arena_build_string_puts(dest, &STRINGN("    ", 4));
+				j0 = j + 1;
+			}
+		}
+		arena_build_string_puts(dest, &STRINGN(src + j0, i - j0));
 		arena_build_string_puts(dest, &STRINGN("\n      | ", 9));
 		const int32_t underline0 = line == range->line0 ? range->col0 : 0;
 		const int32_t underline1 = line == range->line1 ? range->col1 : i - i0;
 		// leading whitespace
-		for (int32_t c = 0; c < underline0 && i0 + c < src_len; ++c)
+		for (int32_t j = 0; j < underline0 && i0 + j < src_len; ++j)
 		{
-			arena_build_string_putc(dest, src[i0 + c] == '\t' ? '\t' : ' ');
+			if (src[i0 + j] != '\t') { arena_build_string_putc(dest, ' '); }
+			else
+			{
+				arena_build_string_puts(dest, &STRINGN("    ", 4));
+				j += 4;
+			}
 		}
 		arena_build_string_putc(dest, '^');
-		for (int32_t c = underline0 + 1; c < underline1 && i0 + c < src_len; ++c)
+		for (int32_t j = underline0 + 1; j < underline1 && i0 + j < src_len; ++j)
 		{
-			if (src[i0 + c] != '\t')
+			if (src[i0 + j] != '\t')
 			{
 				arena_build_string_putc(dest, '~');
 			}
 			else
 			{
-				for (int32_t j = 0; j < tab_len; ++j)
-				{
-					arena_build_string_putc(dest, '~');
-				}
+				arena_build_string_puts(dest, &STRINGN("~~~~", 4));
+				j += 4;
 			}
 		}
 		arena_build_string_putc(dest, '\n');
