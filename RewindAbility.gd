@@ -91,6 +91,7 @@ func brother(a,
 	b,
 	c) -> void:
 	return
+	1.2.3
 	return [1 , 2, 3 ]
 
 var b = [((guh)] # lol lmao even
