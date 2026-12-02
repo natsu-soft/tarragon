@@ -30,7 +30,8 @@ void stdout_ring_free(void)
 
 static inline void print_all(char* str, int32_t len)
 {
-	printf("%.*s", len, str);
+	fwrite(str, 1, len, stdout);
+	/* printf("%.*s", len, str); */
 	fflush(stdout);
 }
 
@@ -97,7 +98,8 @@ int32_t stdout_ring_puts(const string* str)
 	}
 	else
 	{
-		printf("%.*s", size, str->chars);
+		fwrite(str->chars, 1, size, stdout);
+		/* printf("%.*s", size, str->chars); */
 	}
 	return size;
 }
