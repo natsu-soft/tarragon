@@ -522,7 +522,10 @@ static enum parse_res parse_line(struct parse_node** root, int32_t* cursor, stru
 	id_bitset_add(&ctx_bitset, GDSCRIPT_SEMICOLON);
 	id_bitset_union(&ctx_bitset, ctx->parent_tokens);
 	subctx.parent_tokens = &ctx_bitset;
-	// consume all leading annotations
+	// consume all leading annotations & group them all sequentially but all children of PARSE_ANNOTATIONS
+	struct parse_node* annotations = alloc_node(ctx->arena);
+	annotations->id = PARSE_ANNOTATIONS;
+	annotations->child = alloc_jct(ctx->arena, annotations);
 	while (*cursor < ctx->num_tokens)
 	{
 		const token_id_t id = ctx->ids[*cursor];
@@ -544,8 +547,9 @@ static enum parse_res parse_line(struct parse_node** root, int32_t* cursor, stru
 				node_prepend(params->child, paren_open);
 				node_prepend(node->child, params);
 			}
-			node_append(current, node);
-			current = node->child->prev;
+			node_prepend(node, annotations->child);
+			/* current = node->child->prev; */
+			/* current = node; */
 			last = nil;
 			++*cursor;
 		}
@@ -593,6 +597,11 @@ static enum parse_res parse_line(struct parse_node** root, int32_t* cursor, stru
 			break;
 		}
 	}
+	if (annotations->child->next != annotations->child)
+	{
+		node_append(current, annotations);
+		current = annotations;
+	}
 	for (; *cursor < ctx->num_tokens; ++*cursor)
 	{
 		const token_id_t prev_id = ctx->ids[*cursor - 1];
@@ -633,7 +642,7 @@ static enum parse_res parse_line(struct parse_node** root, int32_t* cursor, stru
 		/* 	last = node; */
 		/* 	parse_decl(&current, &last, cursor, &subctx); */
 		/* } */
-		else if (id == GDSCRIPT_CONST || id == GDSCRIPT_VAR &&
+		else if (id == GDSCRIPT_VAR || id == GDSCRIPT_CONST &&
 				 (prev_id == GDSCRIPT_LINE_END || prev_id == GDSCRIPT_SEMICOLON ||
 				  prev_id == GDSCRIPT_NONE ||
 				  current->id == PARSE_ANNOTATION_PARAMS || annotation_p(prev_id) ||
@@ -642,8 +651,15 @@ static enum parse_res parse_line(struct parse_node** root, int32_t* cursor, stru
 			struct parse_node* node = alloc_node(ctx->arena);
 			node->index = *cursor;
 			node->child = nil;
-			node_append(current, node);
-			current = node;
+			if (ctx->ids[last->index] != GDSCRIPT_STATIC)
+			{
+				node_append(current, node);
+				current = node;
+			}
+			else
+			{
+				node_append(last->child, node);
+			}
 			last = node;
 			parse_decl(&current, &last, cursor, &subctx);
 		}
@@ -1463,6 +1479,7 @@ static enum parse_length ingest_token(const token_id_t id, struct parse_node** c
 		}
 		break;
 	/* case GDSCRIPT_ARROW: __attribute__((fallthrough)); */
+	case GDSCRIPT_STATIC: __attribute__((fallthrough));
 	case GDSCRIPT_CLASS: __attribute__((fallthrough));
 	case GDSCRIPT_EXTENDS: __attribute__((fallthrough));
 	case GDSCRIPT_CLASS_NAME:
