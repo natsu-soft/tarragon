@@ -23,10 +23,19 @@ struct metadata_header
 	struct bitset* semantic_set;
 };
 
+enum iteration_dir
+{
+	ITERATION_END = 0x00,
+	TO_CHILD,
+	TO_SIBLING,
+	TO_NEXT_PREDECESSOR,
+};
+
 static_assert(sizeof(struct metadata_header) % sizeof(int32_t) == 0, "ERROR: sizeof(struct metadata_header) must be divisible by 32 because of degenerate memes");
 
 // NOTE: passing in ptrs to index because it also doubles as the offset - 1 to metadata_header
 static void check_parse_header(int32_t* idx_ptr, struct thread_context* ctx);
+static void header_fsm_step(uint32_t* state, int32_t* index, struct metadata_header const* header);
 static void check_node(int32_t* idx_ptr, struct thread_context* ctx);
 static void check_line(struct metadata_header* header, const int32_t idx);
 
@@ -78,12 +87,35 @@ void syntax_check(struct bitset* forward_set, struct bitset* semantic_set, sourc
 	jobs_sync();
 }
 
+enum
+{
+	HEADER_FSM_INIT = 0,
+};
+
 static void check_parse_header(int32_t* idx_ptr, struct thread_context* ctx)
 {
 	const int32_t idx = *idx_ptr;
 	struct metadata_header* header = ((struct metadata_header*)(idx_ptr - idx)) - 1;
 	source_data_t* src_data = header->src_data;
+	int32_t cursor = parse_node_child(src_data, idx);
+	uint32_t state = HEADER_FSM_INIT;
+	while(cursor != 0)
+	{
+		header_fsm_step(&state, &cursor, header);
+		parse_node_traverse(&cursor, src_data, idx);
+	}
 }
+
+static void header_fsm_step(uint32_t* state, int32_t* index, struct metadata_header const* header)
+{
+	const token_id_t id = header->src_data->token_ids[index];
+	if (id == GDSCRIPT_LINE_END || id == GDSCRIPT_SEMICOLON)
+	{
+		return;
+	}
+
+}
+
 
 static void check_annotation_abstract(uint8_t* header_flags, struct metadata_header* header, const int32_t tool_idx)
 {
@@ -195,7 +227,7 @@ static void check_period_expression(struct metadata_header* header, const int32_
 		{
 			// TODO: diagnostics
 		}
-		i = parse_node_next_sibling(header->src_data, i);
+		i = parse_node_sibling(header->src_data, i);
 		id = parse_idx_to_token_id(header->src_data, i);
 		if (id != GDSCRIPT_IDENTIFIER)
 		{
@@ -252,7 +284,7 @@ static void check_parse_group(struct metadata_header* header, const int32_t idx)
 	int32_t i = parse_node_child(header->src_data, idx);
 	if (parse_idx_to_token_id(header->src_data, i) == GDSCRIPT_PAREN_OPEN)
 	{
-		i = parse_node_next_sibling(header->src_data, i);
+		i = parse_node_sibling(header->src_data, i);
 	}
 	else
 	{
@@ -263,7 +295,7 @@ static void check_parse_group(struct metadata_header* header, const int32_t idx)
 		// TODO: diagnostic PLS
 	}
 	bitset_add(header->semantic_set, i);
-	while ((i = parse_node_next_sibling(header->src_data, i)) != nil_index)
+	while ((i = parse_node_sibling(header->src_data, i)) != nil_index)
 	{
 		if (parse_idx_to_token_id(header->src_data, i) != GDSCRIPT_PAREN_CLOSE)
 		{
