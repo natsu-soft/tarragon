@@ -15,6 +15,7 @@
 static void print_sexp(const source_data_t* src_data, const int32_t idx);
 static void print_parse_arrays(const char* src, const source_data_t* src_data);
 static void print_parse_table(const char* src, const source_data_t* src_data);
+static void print_ids(source_data_t const* src_data);
 
 int main(int argc, char** argv)
 {
@@ -32,6 +33,7 @@ int main(int argc, char** argv)
 	arena_t* lex_work = workpad_checkout(lex_work_size(src_len));
 	source_data_t src_data = { .src = src, .path = "RewindAbility.gd", .src_len = src_len };
 	int32_t num = lex(&src_data, lex_arena, lex_work, src, src_len);
+	/* print_ids(&src_data); */
 	stdout_ring_flush();
 	if (num == 0)
 	{
@@ -110,7 +112,7 @@ static void print_sexp(const source_data_t* src_data, const int32_t idx)
 		{
 			putc(' ', stdout);
 			print_sexp(src_data, i);
-		} while((i = parse_node_next_sibling(src_data, i)));
+		} while((i = parse_node_sibling(src_data, i)));
 		putc(')', stdout);
 	}
 }
@@ -149,6 +151,73 @@ static void print_parse_table(const char* src, const source_data_t* src_data)
 			case GDSCRIPT_MISSING_BRACKET_CLOSE: printf("missing:] "); break;
 			default:
 				printf("%.*s ", src_data->token_lens[index[i]], src + src_data->token_offsets[index[i]]);
+			}
+		}
+	}
+}
+
+static void print_ids(source_data_t const* src_data)
+{
+	char const* src = src_data->src;
+	int8_t newline = 1;
+	int32_t depth = 0;
+	for (int32_t i = TOKEN_START; i < src_data->num_tokens; ++i)
+	{
+		if (newline)
+		{
+			for (int32_t j = 0; j < depth; ++j) printf("    ");
+			newline = 0;
+		}
+		const token_id_t id = src_data->token_ids[i];
+		if (id == GDSCRIPT_LINE_END)
+		{
+			printf("$ENDL\n");
+			newline = 1;
+			continue;
+		}
+		else
+		{
+			switch(id)
+			{
+				#define X(ID,...) case GDSCRIPT_##ID: printf(#ID " "); break;
+				GDSCRIPT_BUILTIN_TOKENS
+				#undef X
+				/* case GDSCRIPT_ERROR: */
+				/* 	printf("$ERR "); */
+				/* 	break; */
+				case GDSCRIPT_EOF:
+					printf("$EOF\n");
+					break;
+				case GDSCRIPT_SCOPE_OPEN:
+					++depth;
+					printf("{\n");
+					newline = 1;
+					break;
+				case GDSCRIPT_SCOPE_CLOSE:
+					--depth;
+					printf("\b\b\b\b}\n");
+					newline = 1;
+					break;
+				default:
+					{
+						const int32_t len = src_data->token_lens[i];
+						const char* token = src + src_data->token_offsets[i];
+						if (id == GDSCRIPT_IDENTIFIER)
+						{
+							printf("(var %.*s) ", src_data->token_lens[i], src + src_data->token_offsets[i]);
+						}
+						else if (id == GDSCRIPT_NUMBER)
+						{
+							printf("(num %.*s) ", src_data->token_lens[i], src + src_data->token_offsets[i]);
+						}
+						else if (id == GDSCRIPT_STRING)
+						{
+							printf("(str %.*s) ", src_data->token_lens[i], src + src_data->token_offsets[i]);
+						}
+						#define X(ID) else if (id == GDSCRIPT_##ID) { printf("(error " #ID ")"); }
+						GDSCRIPT_ERRORS
+						#undef X
+					}
 			}
 		}
 	}
