@@ -127,7 +127,7 @@ const int32_t parse_node_child(const source_data_t* source_data, const int32_t i
 	return res;
 }
 
-const int32_t parse_node_next_sibling(const source_data_t* source_data, const int32_t idx)
+const int32_t parse_node_sibling(const source_data_t* source_data, const int32_t idx)
 {
 	int32_t res = 0;
 	if (0 < idx && idx < source_data->num_parse_nodes)
@@ -163,10 +163,26 @@ const int32_t parse_node_parent(const source_data_t* source_data, const int32_t 
 
 const int32_t parse_node_iterate_children(int32_t* child_idx, const source_data_t* src_data, const int32_t idx)
 {
-	*child_idx = *child_idx > 0 ? parse_node_next_sibling(src_data, *child_idx) :
+	*child_idx = *child_idx > 0 ? parse_node_sibling(src_data, *child_idx) :
 		parse_node_child(src_data, idx);
 	return *child_idx;
 }
+
+void parse_node_traverse(int32_t* cursor, source_data_t const* src_data, const int32_t root_idx)
+{
+	if (*cursor != 0)
+	{
+		int32_t temp = parse_node_num_children(src_data, *cursor) > 0 ?
+			parse_node_child(src_data, *cursor) : parse_node_sibling(src_data, *cursor);
+		while (temp == 0 && *cursor != root_idx)
+		{
+			*cursor = parse_node_parent(src_data, *cursor);
+			temp = parse_node_sibling(src_data, *cursor);
+		}
+		*cursor = *cursor != root_idx ? temp : 0;
+	}
+}
+
 
 const token_id_t parse_idx_to_token_id(const source_data_t* source_data, const int32_t idx)
 {

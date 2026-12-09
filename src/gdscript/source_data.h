@@ -17,10 +17,11 @@ const int32_t parse_node_num_children(const source_data_t* source_data, const in
 
 // flywheel iterators preserves the nil_node trap behavior from parse.c
 const int32_t parse_node_child(const source_data_t* source_data, const int32_t idx);
-const int32_t parse_node_next_sibling(const source_data_t* source_data, const int32_t idx);
+const int32_t parse_node_sibling(const source_data_t* source_data, const int32_t idx);
 const int32_t parse_node_parent(const source_data_t* source_data, const int32_t idx);
 
 const int32_t parse_node_iterate_children(int32_t* child_idx, const source_data_t* src_data, const int32_t idx);
+void parse_node_traverse(int32_t* cursor, source_data_t const* src_data, const int32_t root_idx);
 
 // flywheel converters
 const token_id_t parse_idx_to_token_id(const source_data_t* source_data, const int32_t idx);
