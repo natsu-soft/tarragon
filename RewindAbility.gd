@@ -1,8 +1,9 @@
 @tool
 @abstract
-class_name RewindAbility
-extends PlayerAbility
+class_name RewindAbility; extends PlayerAbility
 	1 + 2 + 3
+
+@export static var rewinding: bool = false; var rewinding: bool = false
 
 @export_range(1.0, 10.0);
 
@@ -14,7 +15,6 @@ var rewind_timescale: float = 2.0
 @onready var snapshots: Array[PlayerMovement.Snapshot] = []
 @onready var length: float = 0.0; var foo = 100
 @onready var rewinding: bool = false
-var rewinding: bool = false; var rewinding: bool = false
 
 var foo = 10; const lmao = 500
 
@@ -28,7 +28,7 @@ func _ready() -> void:
 	await owner.ready
 	# airborne = movement.get_node("Airborne") func _process(delta: float) -> void:
 	super(delta) #lmao
-	var foo := "lol lmao even b"
+	static var foo := "lol lmao even b"
 	var input: bool = Input.is_action_just_pressed("rewind")
 	if rewinding:
 		tick_rewinding(delta, input)
