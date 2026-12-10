@@ -8,6 +8,8 @@
 #define ERR_LWS_USE_TABS					DIAGNOSTIC_ERROR, "Bad leading whitespace. Indent with tabs."
 #define ERR_LWS_USE_SPACES				DIAGNOSTIC_ERROR, "Bad leading whitespace. Indent with spaces."
 #define ERR_BAD_TOPNODE					DIAGNOSTIC_ERROR, "seriously, how did this happen?"
+#define ERR_MISPLACED_ANNOTATION		DIAGNOSTIC_ERROR, "annotation '%.*s' cannot appear here"
+#define ERR_ANNOTATION_NOT_PARAMETERIZABLE		DIAGNOSTIC_ERROR, "annotation '%.*s' cannot be parameterized"
 #define ERR_BAD_HEADER_NODE				DIAGNOSTIC_ERROR, "seriously, how did this happen? BUT IN THE HEADER"
 #define ERR_LATE_TOOL						DIAGNOSTIC_ERROR, "@tool must be at the very start of this script!"
 #define ERR_MULTIPLE_CLASS_NAMES			DIAGNOSTIC_ERROR, "'class_name' can only occur once per script"
