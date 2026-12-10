@@ -168,22 +168,6 @@ const int32_t parse_node_iterate_children(int32_t* child_idx, const source_data_
 	return *child_idx;
 }
 
-void parse_node_traverse(int32_t* cursor, source_data_t const* src_data, const int32_t root_idx)
-{
-	if (*cursor != 0)
-	{
-		int32_t temp = parse_node_num_children(src_data, *cursor) > 0 ?
-			parse_node_child(src_data, *cursor) : parse_node_sibling(src_data, *cursor);
-		while (temp == 0 && *cursor != root_idx)
-		{
-			*cursor = parse_node_parent(src_data, *cursor);
-			temp = parse_node_sibling(src_data, *cursor);
-		}
-		*cursor = *cursor != root_idx ? temp : 0;
-	}
-}
-
-
 const token_id_t parse_idx_to_token_id(const source_data_t* source_data, const int32_t idx)
 {
 	token_id_t res = GDSCRIPT_NONE;
