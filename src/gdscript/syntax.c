@@ -13,6 +13,8 @@
 #include "../allocators/workpad.h"
 #include "../job.h"
 #include "../bitset.h"
+#include "../macro_stack.h"
+STACK(i32, int32_t);
 
 #define nil_index (0)
 
@@ -23,19 +25,22 @@ struct metadata_header
 	struct bitset* semantic_set;
 };
 
-enum iteration_dir
+enum header_fsm_state
 {
-	ITERATION_END = 0x00,
-	TO_CHILD,
-	TO_SIBLING,
-	TO_NEXT_PREDECESSOR,
+	HEADER_FSM_EXPECTING_ANNOTATION = 0x00,
+	HEADER_FSM_EXPECTING_CLASS_NAME,
+	HEADER_FSM_EXPECTING_EXTENDS,
+	HEADER_FSM_REMAINDER,
 };
 
 static_assert(sizeof(struct metadata_header) % sizeof(int32_t) == 0, "ERROR: sizeof(struct metadata_header) must be divisible by 32 because of degenerate memes");
 
 // NOTE: passing in ptrs to index because it also doubles as the offset - 1 to metadata_header
 static void check_parse_header(int32_t* idx_ptr, struct thread_context* ctx);
-static void header_fsm_step(uint32_t* state, int32_t* index, struct metadata_header const* header);
+static enum header_fsm_state header_annotation_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header);
+static enum header_fsm_state header_class_name_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header);
+static enum header_fsm_state header_extends_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header);
+static enum header_fsm_state header_remainder_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header);
 static void check_node(int32_t* idx_ptr, struct thread_context* ctx);
 static void check_line(struct metadata_header* header, const int32_t idx);
 
@@ -87,10 +92,6 @@ void syntax_check(struct bitset* forward_set, struct bitset* semantic_set, sourc
 	jobs_sync();
 }
 
-enum
-{
-	HEADER_FSM_INIT = 0,
-};
 
 static void check_parse_header(int32_t* idx_ptr, struct thread_context* ctx)
 {
@@ -98,28 +99,154 @@ static void check_parse_header(int32_t* idx_ptr, struct thread_context* ctx)
 	struct metadata_header* header = ((struct metadata_header*)(idx_ptr - idx)) - 1;
 	source_data_t* src_data = header->src_data;
 	int32_t cursor = parse_node_child(src_data, idx);
-	uint32_t state = HEADER_FSM_INIT;
-	while(cursor != 0)
+	uint32_t state = HEADER_FSM_EXPECTING_ANNOTATION;
+	struct i32_stack idx_stack =
 	{
-		header_fsm_step(&state, &cursor, header);
-		parse_node_traverse(&cursor, src_data, idx);
+		.buffer = scratch_alloc(1024),
+		.cap = 1024 >> 6
+	};
+	while (cursor != 0)
+	{
+		token_id_t id = parse_idx_to_token_id(src_data, cursor);
+		while (id == GDSCRIPT_LINE_END || id == GDSCRIPT_SEMICOLON)
+		{
+			i32_stack_push(&idx_stack, cursor);
+			cursor = parse_node_child(src_data, cursor);
+			id = src_data->token_ids[cursor];
+		}
+		switch (state)
+		{
+		case HEADER_FSM_EXPECTING_ANNOTATION:
+			state = header_annotation_state(id, &cursor, &idx_stack, header);
+			break;
+		case HEADER_FSM_EXPECTING_CLASS_NAME:
+			state = header_class_name_state(id, &cursor, &idx_stack, header);
+			break;
+		case HEADER_FSM_EXPECTING_EXTENDS:
+			state = header_extends_state(id, &cursor, &idx_stack, header);
+			break;
+		case HEADER_FSM_REMAINDER:
+			state = header_remainder_state(id, &cursor, &idx_stack, header);
+			break;
+		}
 	}
 }
 
-static void header_fsm_step(uint32_t* state, int32_t* index, struct metadata_header const* header)
+static enum header_fsm_state header_annotation_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header)
 {
-	const token_id_t id = header->src_data->token_ids[index];
-	if (id == GDSCRIPT_LINE_END || id == GDSCRIPT_SEMICOLON)
+	struct source_data_t* src_data = header->src_data;
+	if (id == PARSE_ANNOTATIONS)
 	{
-		return;
+		i32_stack_push(index_stack, *cursor);
+		*cursor = parse_node_child(header->src_data, *cursor);
+		return HEADER_FSM_EXPECTING_ANNOTATION;
 	}
-
+	else if (id == GDSCRIPT_ABSTRACT || id == GDSCRIPT_TOOL)
+	{
+		if (parse_node_num_children(header->src_data, *cursor) > 0)
+		{
+			int32_t offset, len;
+			parse_subtree_source_offset_and_len(&offset, &len, header->src_data, *cursor);
+			stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+							  ERR_ANNOTATION_NOT_PARAMETERIZABLE, parse_idx_to_token_len(src_data, *cursor),
+							  src_data->src + parse_idx_to_token_offset(src_data, *cursor));
+		}
+		for(*cursor = parse_node_sibling(src_data, *cursor);
+			*cursor != 0;
+			*cursor = parse_node_sibling(src_data, *cursor))
+		{
+			int32_t offset, len;
+			parse_subtree_source_offset_and_len(&offset, &len, header->src_data, *cursor);
+			stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+							  ERR_MISPLACED_ANNOTATION, parse_idx_to_token_len(src_data, *cursor),
+							  src_data->src + parse_idx_to_token_offset(src_data, *cursor));
+		}
+		do
+		{
+			*cursor = parse_node_sibling(src_data, i32_stack_pop(index_stack));
+		} while(index_stack->size > 0 && *cursor == 0);
+		return HEADER_FSM_EXPECTING_CLASS_NAME;
+	}
+	else if (annotation_p(id))
+	{
+		int32_t offset, len;
+		parse_subtree_source_offset_and_len(&offset, &len, header->src_data, *cursor);
+		stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+						  ERR_MISPLACED_ANNOTATION, parse_idx_to_token_len(src_data, *cursor),
+						  src_data->src + parse_idx_to_token_offset(src_data, *cursor));
+		*cursor = parse_node_sibling(src_data, *cursor);
+		while (cursor == 0 && index_stack->size > 0)
+		{
+			*cursor = parse_node_sibling(src_data, i32_stack_pop(index_stack));
+		}
+		return HEADER_FSM_EXPECTING_ANNOTATION;
+	}
+	else if (id == GDSCRIPT_CLASS_NAME)
+	{
+		return header_class_name_state(id, cursor, index_stack, header);
+	}
+	else if (id == GDSCRIPT_EXTENDS)
+	{
+		return header_extends_state(id, cursor, index_stack, header);
+	}
+	else
+	{
+		return HEADER_FSM_EXPECTING_ANNOTATION;
+	}
 }
 
-
-static void check_annotation_abstract(uint8_t* header_flags, struct metadata_header* header, const int32_t tool_idx)
+static enum header_fsm_state header_class_name_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header)
 {
-	/* TODO */
+	if (id == GDSCRIPT_CLASS_NAME)
+	{
+		return HEADER_FSM_EXPECTING_EXTENDS;
+	}
+	else if (id == GDSCRIPT_EXTENDS)
+	{
+		return header_extends_state(id, cursor, index_stack, header);
+	}
+	else
+	{
+		if (annotation_p(id))
+		{
+		}
+		else
+		{
+		}
+		return HEADER_FSM_EXPECTING_CLASS_NAME;
+	}
+}
+
+static enum header_fsm_state header_extends_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header)
+{
+	if (id == GDSCRIPT_EXTENDS)
+	{
+		return HEADER_FSM_REMAINDER;
+	}
+	else
+	{
+		if (id == GDSCRIPT_CLASS_NAME)
+		{
+		}
+		else if (id == GDSCRIPT_ABSTRACT || id == GDSCRIPT_TOOL)
+		{
+		}
+		else if (annotation_p(id) || id == PARSE_ANNOTATIONS)
+		{
+		}
+		return HEADER_FSM_EXPECTING_EXTENDS;
+	}
+}
+
+static enum header_fsm_state header_remainder_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header)
+{
+	if (id == GDSCRIPT_CLASS_NAME)
+	{
+	}
+	else if (id == GDSCRIPT_EXTENDS)
+	{
+	}
+	return HEADER_FSM_REMAINDER;
 }
 
 
