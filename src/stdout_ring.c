@@ -104,7 +104,7 @@ int32_t stdout_ring_puts(const string* str)
 	return size;
 }
 
-int32_t stdout_diagnostic(const source_data_t* src_data, const int32_t offset, const int32_t len, char* origin_file, const int32_t origin_line, const enum diagnostic_level lvl, char* format, ...)
+int32_t stdout_diagnostic(const source_data_t* src_data, const int32_t offset, const int32_t len, char* c_origin_file, const int32_t c_origin_line, const enum diagnostic_level lvl, char* format, ...)
 {
 	assert(lvl != DIAGNOSTIC_NONE);
 	arena_t* dest = scratch_arena(4096);
@@ -130,9 +130,9 @@ int32_t stdout_diagnostic(const source_data_t* src_data, const int32_t offset, c
 	arena_build_string_vnprintf(dest, size, format, va_args);
 	va_end(va_args);
 	arena_build_string_putc(dest, '\n');
-	if (origin_file != NULL)
+	if (c_origin_file != NULL)
 	{
-		arena_build_string_printf(dest, "> from %s:%d\n", origin_file, origin_line);
+		arena_build_string_printf(dest, "> from %s:%d\n", c_origin_file, c_origin_line);
 	}
 	/* arena_build_string_vsprintf(dest, "\tline0: %d, line1: %d, col0: %d, col1: %d\n", range.line0, range.line1, range.col0, range.col1); */
 	if (src_data != &test_src)
