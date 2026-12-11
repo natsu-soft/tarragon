@@ -84,11 +84,8 @@ virtual_file map_file(const char* filename, int32_t len)
 	void* ptr = mmap(NULL, len, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 0);
 	virtual_file res =
 	{
-		.virt_buffer =
-		{
-			.addr = ptr,
-			.size = len
-		},
+		.contents = ptr,
+		.size = len,
 		.handle = fd
 	};
 	return res;
