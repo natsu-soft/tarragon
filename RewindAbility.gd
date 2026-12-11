@@ -138,9 +138,17 @@ bro.lol.lmao(a if True || (True && !False) else b ** 2 3)
 
 1 + 2 * 3
 
+
 @abstract
 	@tool
 		@export_range(1.0, 10.0)
 var eof: float = 10.0
 
 (1 + 2 * 3, 4, 5, 6)
+
+func brotherpls() -> void:
+	var foo = "wowee
+	lmao(
+	# this SHOULD be included in the error diagnostic :)
+	lmao()
+var hey_boss = "hello, b0ss
