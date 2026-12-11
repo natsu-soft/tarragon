@@ -28,9 +28,14 @@ static inline uint8_t unary_operator_p(const token_id_t id)
 
 static inline uint8_t identifier_or_literal_p(const token_id_t id)
 {
-	return id == GDSCRIPT_IDENTIFIER ||
+	return id == GDSCRIPT_IDENTIFIER || id == GDSCRIPT_PERIOD ||
 		(GDSCRIPT_NULL <= id && id <= GDSCRIPT_NAN) ||
 		(GDSCRIPT_INTEGER <= id && id <= GDSCRIPT_NODE_PATH);
+}
+
+static inline uint8_t identifier_p(const token_id_t id)
+{
+	return id == GDSCRIPT_IDENTIFIER || id == GDSCRIPT_PERIOD || id == GDSCRIPT_NODE_PATH;
 }
 
 static inline uint8_t annotation_p(const token_id_t id)
