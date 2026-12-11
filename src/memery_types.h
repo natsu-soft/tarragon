@@ -13,10 +13,10 @@ enum memery_enums
 	ENTIRE_FILE = -1,
 };
 
-struct virtfile_handle
+typedef struct file_handle
 {
 	uint64_t opaque;
-};
+} file_handle;
 
 typedef struct virtual_buffer
 {
@@ -26,8 +26,9 @@ typedef struct virtual_buffer
 
 typedef struct virtual_file
 {
-	virtual_buffer virt_buffer;
-	struct virtfile_handle handle;
+	char* contents;
+	int32_t size;
+	struct file_handle handle;
 } virtual_file;
 
 // NOTE: REORDER & DIE
