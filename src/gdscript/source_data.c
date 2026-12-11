@@ -3,7 +3,7 @@
 #include "../allocators/arena.h"
 #include "../strings.h"
 
-int32_t tab_len = 4;
+int32_t tab_len = 8;
 
 void get_src_range(struct src_range* dest, const source_data_t* src_data, int32_t offset, int32_t len)
 {
@@ -21,7 +21,7 @@ void get_src_range(struct src_range* dest, const source_data_t* src_data, int32_
 	}
 	dest->line0 = line;
 	dest->col0 = col;
-	for (int32_t i = offset; i < offset + len && i < src_len; ++i)
+	for (int32_t i = offset; i < offset + len - 1 && i < src_len; ++i)
 	{
 		const char c = src[i];
 		line += c == '\n';
@@ -46,45 +46,73 @@ void underline_src(arena_t* dest, const source_data_t* src_data, const struct sr
 		arena_build_string_printf(dest, "%5d | ", line);
 		const int32_t i0 = i;
 		for (; i < src_len && src[i] != '\n'; ++i) { ; }
+		int32_t col0 = 0;
 		int32_t j0 = i0;
-		for (int32_t j = i0; j < i; ++j)
+		int32_t j = i0;
+		for (; j < i; ++j)
+		{
+			const char c = src[j];
+			if (src[j] == '\t')
+			{
+				col0 += tab_len;
+				arena_build_string_puts(dest, &STRINGN(src + j0, j - j0));
+				arena_build_string_puts(dest, &STRINGN("        ", tab_len));
+				j0 = j + 1;
+			}
+			else if (src[j] != ' ')
+			{
+				break;
+			}
+		}
+		int32_t col1 = col0;
+		for (; j < i; ++j)
 		{
 			/* if (src[j] != '\t') { arena_build_string_putc(dest, src[j]); } */
-			if (src[j] != '\t') { continue; }
+			if (src[j] != '\t') { ++col1; continue; }
 			else
 			{
 				/* const int32_t len = j - j0 - 1; */
 				/* arena_build_string_puts(dest, &STRINGN(src + j0, len > 0 ? len : 0)); */
+				col1 += tab_len;
 				arena_build_string_puts(dest, &STRINGN(src + j0, j - j0));
-				arena_build_string_puts(dest, &STRINGN("    ", 4));
+				arena_build_string_puts(dest, &STRINGN("        ", tab_len));
 				j0 = j + 1;
 			}
 		}
 		arena_build_string_puts(dest, &STRINGN(src + j0, i - j0));
+		const int32_t underline0 = line == range->line0 ? range->col0 : col0;
+		const int32_t underline1 = line == range->line1 ? range->col1 : col1;
+		/* arena_build_string_printf(dest, "\n %d -> %d", underline0, underline1); */
 		arena_build_string_puts(dest, &STRINGN("\n      | ", 9));
-		const int32_t underline0 = line == range->line0 ? range->col0 : 0;
-		const int32_t underline1 = line == range->line1 ? range->col1 : i - i0;
 		// leading whitespace
-		for (int32_t j = 0; j < underline0 && i0 + j < src_len; ++j)
+		int32_t col = 0;
+		j = i0;
+		for (/* :^) */; col < underline0 && j < src_len; ++j)
 		{
-			if (src[i0 + j] != '\t') { arena_build_string_putc(dest, ' '); }
+			if (src[j] != '\t')
+			{
+				++col;
+				arena_build_string_putc(dest, ' ');
+			}
 			else
 			{
-				arena_build_string_puts(dest, &STRINGN("    ", 4));
-				j += 4;
+				col += tab_len;
+				arena_build_string_puts(dest, &STRINGN("        ", tab_len));
 			}
 		}
-		arena_build_string_putc(dest, '^');
-		for (int32_t j = underline0 + 1; j < underline1 && i0 + j < src_len; ++j)
+		arena_build_string_putc(dest, line == range->line0 ? '^' : '~');
+		++col;
+		for (++j ; col <= underline1 && j < src_len; ++j)
 		{
-			if (src[i0 + j] != '\t')
+			if (src[j] != '\t')
 			{
+				++col;
 				arena_build_string_putc(dest, '~');
 			}
 			else
 			{
-				arena_build_string_puts(dest, &STRINGN("~~~~", 4));
-				j += 4;
+				col += tab_len;
+				arena_build_string_puts(dest, &STRINGN("~~~~~~~~", tab_len));
 			}
 		}
 		arena_build_string_putc(dest, '\n');
