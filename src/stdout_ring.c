@@ -137,6 +137,9 @@ int32_t stdout_diagnostic(const source_data_t* src_data, const int32_t offset, c
 	/* arena_build_string_vsprintf(dest, "\tline0: %d, line1: %d, col0: %d, col1: %d\n", range.line0, range.line1, range.col0, range.col1); */
 	if (src_data != &test_src)
 	{
+		/* arena_build_string_printf(dest, "  gdscript range: %d:%d to %d:%d\n", */
+		/* 						  range.line0, range.col0, */
+		/* 						  range.line1, range.col1); */
 		underline_src(dest, src_data, &range);
 	}
 	stdout_ring_puts((string*)dest);
