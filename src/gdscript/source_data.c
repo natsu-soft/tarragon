@@ -13,12 +13,12 @@ void get_src_range(struct src_range* dest, const source_data_t* src_data, int32_
 	offset += len < 0 ? len : 0;
 	len = len < 0 ? - len : len;
 	int32_t line = 1;
-	int32_t col = 0;
+	int32_t col = 1;
 	for (int32_t i = 0; i < offset && i < src_len; ++i)
 	{
 		const char c = src[i];
 		line += c == '\n';
-		col = c == '\n' ? 0 : c == '\t' ? col + tab_len : col + 1;
+		col = c == '\n' ? 1 : c == '\t' ? col + tab_len : col + 1;
 	}
 	dest->line0 = line;
 	dest->col0 = col;
@@ -26,7 +26,7 @@ void get_src_range(struct src_range* dest, const source_data_t* src_data, int32_
 	{
 		const char c = src[i];
 		line += c == '\n';
-		col = c == '\n' ? 0 : c == '\t' ? col + tab_len : col + 1;
+		col = c == '\n' ? 1 : c == '\t' ? col + tab_len : col + 1;
 	}
 	dest->line1 = line;
 	dest->col1 = col;
@@ -47,7 +47,7 @@ void underline_src(arena_t* dest, const source_data_t* src_data, const struct sr
 		arena_build_string_printf(dest, "%5d | ", line);
 		const int32_t i0 = i;
 		for (; i < src_len && src[i] != '\n'; ++i) { ; }
-		int32_t col0 = 0;
+		int32_t col0 = 1;
 		int32_t j0 = i0;
 		int32_t j = i0;
 		for (; j < i; ++j)
@@ -86,7 +86,7 @@ void underline_src(arena_t* dest, const source_data_t* src_data, const struct sr
 		/* arena_build_string_printf(dest, "\n %d -> %d", underline0, underline1); */
 		arena_build_string_puts(dest, &STRINGN("\n      | ", 9));
 		// leading whitespace
-		int32_t col = 0;
+		int32_t col = 1;
 		j = i0;
 		for (/* :^) */; col < underline0 && j < src_len; ++j)
 		{
