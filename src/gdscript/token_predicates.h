@@ -4,6 +4,11 @@
 #include <stdint.h>
 #include "token_ids_types.h"
 
+static inline uint8_t real_token_p(const token_id_t id)
+{
+	return TOKEN_START < id && id <= TOKEN_END;
+}
+
 static inline uint8_t header_p(const token_id_t id)
 {
 	return GDSCRIPT_CLASS_NAME == id || GDSCRIPT_EXTENDS == id ||

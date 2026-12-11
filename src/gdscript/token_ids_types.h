@@ -1,5 +1,4 @@
 #if defined(TOKEN_IDS_MACROS) || !defined(TOKEN_IDS_TYPES_H)
-
 #define GDSCRIPT_STRUCTURE												\
 	X(PERIOD,		 ".",	1)											\
 	X(TWO_PERIODS,   "..",  2)											\
@@ -358,6 +357,7 @@ typedef enum __attribute__((packed)) token_id_t
 	GDSCRIPT_NONKEYWORD_LITERALS
 	#undef X
 	/* GDSCRIPT_PARSE_TABLE_SIZE, // NOTE: wtf is this for? */
+	TOKEN_END,
 	GDSCRIPT_EOF,
 	GDSCRIPT_LEADING_WHITESPACE, // TODO: remove this
 	GDSCRIPT_WHITESPACE, // TODO: remove this

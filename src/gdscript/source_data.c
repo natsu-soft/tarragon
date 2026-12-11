@@ -2,6 +2,7 @@
 #include <stdlib.h>
 #include "../allocators/arena.h"
 #include "../strings.h"
+#include "token_predicates.h"
 
 int32_t tab_len = 8;
 
@@ -260,15 +261,18 @@ void parse_subtree_source_offset_and_len(int32_t* offset, int32_t* len, const so
 		int32_t len1 = parse_idx_to_token_len(source_data, idx);
 		for (int32_t i = idx - 1; i > 0 && depths[i] > depth; --i)
 		{
-			const int32_t offset = parse_idx_to_token_offset(source_data, i);
-			if (offset < offset0)
+			if (real_token_p(parse_idx_to_token_id(source_data, i)))
 			{
-				offset0 = offset;
-			}
-			else if (offset1 < offset)
-			{
-				offset1 = offset;
-				len1 = parse_idx_to_token_len(source_data, i);
+				const int32_t offset = parse_idx_to_token_offset(source_data, i);
+				if (offset <= offset0)
+				{
+					offset0 = offset;
+				}
+				else if (offset1 <= offset)
+				{
+					offset1 = offset;
+					len1 = parse_idx_to_token_len(source_data, i);
+				}
 			}
 		}
 		*offset = offset0;
