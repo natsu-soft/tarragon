@@ -21,7 +21,7 @@ STACK(i32, int32_t);
 struct metadata_header
 {
 	source_data_t* src_data;
-	struct bitset* forward_set;
+	struct bitset* index_set;
 	struct bitset* semantic_set;
 };
 
@@ -60,8 +60,10 @@ static void check_func_decl(struct metadata_header* header, const int32_t idx);
 static void check_parse_group(struct metadata_header* header, const int32_t idx);
 static void check_parse_array(struct metadata_header* header, const int32_t idx);
 
+static bool valid_period_expr(source_data_t const* src_data, const int32_t idx);
 
-void syntax_check(struct bitset* forward_set, struct bitset* semantic_set, source_data_t* src_data)
+
+void syntax_check(struct bitset* index_set, struct bitset* semantic_set, source_data_t* src_data)
 {
 	arena_t* workpad = workpad_checkout(sizeof(struct metadata_header) + src_data->num_parse_nodes * sizeof(int32_t) + 32);
 	arena_align2(workpad, 32);
@@ -69,7 +71,7 @@ void syntax_check(struct bitset* forward_set, struct bitset* semantic_set, sourc
 	*header = (struct metadata_header)
 	{
 		.src_data = src_data,
-		.forward_set = forward_set,
+		.index_set = index_set,
 		.semantic_set = semantic_set,
 	};
 	int32_t* indices = arena_alloc(workpad, src_data->num_parse_nodes * sizeof *indices);
@@ -112,7 +114,7 @@ static void check_parse_header(int32_t* idx_ptr, struct thread_context* ctx)
 		{
 			i32_stack_push(&idx_stack, cursor);
 			cursor = parse_node_child(src_data, cursor);
-			id = src_data->token_ids[cursor];
+			id = parse_idx_to_token_id(src_data, idx);
 		}
 		switch (state)
 		{
@@ -135,11 +137,11 @@ static void check_parse_header(int32_t* idx_ptr, struct thread_context* ctx)
 static enum header_fsm_state header_annotation_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header)
 {
 	struct source_data_t* src_data = header->src_data;
+	enum header_fsm_state res = HEADER_FSM_EXPECTING_ANNOTATION;
 	if (id == PARSE_ANNOTATIONS)
 	{
 		i32_stack_push(index_stack, *cursor);
 		*cursor = parse_node_child(header->src_data, *cursor);
-		return HEADER_FSM_EXPECTING_ANNOTATION;
 	}
 	else if (id == GDSCRIPT_ABSTRACT || id == GDSCRIPT_TOOL)
 	{
@@ -165,7 +167,7 @@ static enum header_fsm_state header_annotation_state(const token_id_t id, int32_
 		{
 			*cursor = parse_node_sibling(src_data, i32_stack_pop(index_stack));
 		} while(index_stack->size > 0 && *cursor == 0);
-		return HEADER_FSM_EXPECTING_CLASS_NAME;
+		res = HEADER_FSM_EXPECTING_CLASS_NAME;
 	}
 	else if (annotation_p(id))
 	{
@@ -179,71 +181,120 @@ static enum header_fsm_state header_annotation_state(const token_id_t id, int32_
 		{
 			*cursor = parse_node_sibling(src_data, i32_stack_pop(index_stack));
 		}
-		return HEADER_FSM_EXPECTING_ANNOTATION;
 	}
 	else if (id == GDSCRIPT_CLASS_NAME)
 	{
-		return header_class_name_state(id, cursor, index_stack, header);
+		res = header_class_name_state(id, cursor, index_stack, header);
 	}
 	else if (id == GDSCRIPT_EXTENDS)
 	{
-		return header_extends_state(id, cursor, index_stack, header);
+		res = header_extends_state(id, cursor, index_stack, header);
 	}
 	else
 	{
-		return HEADER_FSM_EXPECTING_ANNOTATION;
+		int32_t offset, len;
+		parse_subtree_source_offset_and_len(&offset, &len, src_data, *cursor);
+		stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+						  ERR_UNEXPECTED_PREAMBLE_TOKEN, len, src_data->src + offset);
 	}
+	return res;
 }
 
 static enum header_fsm_state header_class_name_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header)
 {
+	source_data_t* src_data = header->src_data;
+	enum header_fsm_state res = HEADER_FSM_EXPECTING_CLASS_NAME;
 	if (id == GDSCRIPT_CLASS_NAME)
 	{
-		return HEADER_FSM_EXPECTING_EXTENDS;
-	}
-	else if (id == GDSCRIPT_EXTENDS)
-	{
-		return header_extends_state(id, cursor, index_stack, header);
-	}
-	else
-	{
-		if (annotation_p(id))
+		int32_t child_idx = parse_node_child(header->src_data, *cursor);
+		// N.B. class_name has either zero or 1 child so you can just check if child index != 0
+		if (child_idx == 0)
 		{
+			const int32_t offset = parse_idx_to_token_offset(src_data, *cursor);
+			const int32_t len = parse_idx_to_token_len(src_data, *cursor);
+			stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__, ERR_UNFOLLOWED_CLASS_NAME);
+		}
+		else if (parse_idx_to_token_id(src_data, child_idx) != GDSCRIPT_IDENTIFIER)
+		{
+			const int32_t offset = parse_idx_to_token_offset(src_data, child_idx);
+			const int32_t len = parse_idx_to_token_len(src_data, child_idx);
+			stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+							  ERR_NON_IDENTIFIER_CLASS_NAME, len, src_data->src + offset);
 		}
 		else
 		{
+			bitset_add(header->index_set, *cursor);
 		}
-		return HEADER_FSM_EXPECTING_CLASS_NAME;
+		*cursor = parse_node_sibling(src_data, *cursor);
+		while (*cursor == 0 && index_stack->size > 0)
+		{
+			*cursor = parse_node_sibling(src_data, i32_stack_pop(index_stack));
+		}
+		res = HEADER_FSM_EXPECTING_EXTENDS;
 	}
+	else if (id == GDSCRIPT_EXTENDS)
+	{
+		res = header_extends_state(id, cursor, index_stack, header);
+	}
+	else
+	{
+		int32_t offset, len;
+		parse_subtree_source_offset_and_len(&offset, &len, src_data, *cursor);
+		stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+						  ERR_EXPECTED_CLASS_NAME, len, src_data->src + offset);
+		*cursor = parse_node_sibling(src_data, *cursor);
+		while(*cursor == 0)
+		{
+			*cursor = parse_node_sibling(src_data, i32_stack_pop(index_stack));
+		}
+	}
+	return res;
 }
 
 static enum header_fsm_state header_extends_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header)
 {
+	enum header_fsm_state res = HEADER_FSM_EXPECTING_EXTENDS;
+	source_data_t* src_data = header->src_data;
 	if (id == GDSCRIPT_EXTENDS)
 	{
-		return HEADER_FSM_REMAINDER;
+		const int32_t child_idx = parse_node_child(src_data, *cursor);
+		const token_id_t child_id = parse_idx_to_token_id(src_data, child_idx);
+		if (child_idx == 0)
+		{
+			const int32_t offset = parse_idx_to_token_offset(src_data, *cursor);
+			const int32_t len = parse_idx_to_token_len(src_data, *cursor);
+			stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+							  ERR_UNFOLLOWED_EXTENDS, len, src_data->src + offset);
+		}
+		else if (!valid_period_expr(src_data, child_id) && child_id != GDSCRIPT_STRING)
+		{
+			int32_t offset, len;
+			parse_subtree_source_offset_and_len(&offset, &len, src_data, child_idx);
+			stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+							  ERR_BAD_EXTENDS, len, src_data->src + offset);
+		}
+		else
+		{
+			bitset_add(header->semantic_set, *cursor);
+		}
+		res = HEADER_FSM_REMAINDER;
 	}
-	else
+	else /* TODO: unique diagnostics for class_name, @abstract, @tool, etc. */
 	{
-		if (id == GDSCRIPT_CLASS_NAME)
-		{
-		}
-		else if (id == GDSCRIPT_ABSTRACT || id == GDSCRIPT_TOOL)
-		{
-		}
-		else if (annotation_p(id) || id == PARSE_ANNOTATIONS)
-		{
-		}
-		return HEADER_FSM_EXPECTING_EXTENDS;
+		int32_t offset, len;
+		parse_subtree_source_offset_and_len(&offset, &len, src_data, *cursor);
+		stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+						  ERR_EXPECTED_EXTENDS, len, src_data->src + offset);
 	}
+	return res;
 }
 
 static enum header_fsm_state header_remainder_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header)
 {
-	if (id == GDSCRIPT_CLASS_NAME)
+	if (id == PARSE_SCOPE)
 	{
 	}
-	else if (id == GDSCRIPT_EXTENDS)
+	else
 	{
 	}
 	return HEADER_FSM_REMAINDER;
@@ -430,5 +481,23 @@ static void check_parse_group(struct metadata_header* header, const int32_t idx)
 			// check regardless tho
 			bitset_add(header->semantic_set, i);
 		}
+	}
+}
+
+static bool valid_period_expr(source_data_t const* src_data, const int32_t idx)
+{
+	if (parse_node_num_children(src_data, idx) == 2)
+	{
+		const int32_t i0 = parse_node_child(src_data, idx);
+		const int32_t i1 = parse_node_sibling(src_data, i0);
+		return valid_period_expr(src_data, i0) && valid_period_expr(src_data, i1);
+	}
+	else if (parse_idx_to_token_id(src_data, idx) == GDSCRIPT_IDENTIFIER)
+	{
+		return true;
+	}
+	else
+	{
+		return false;
 	}
 }
