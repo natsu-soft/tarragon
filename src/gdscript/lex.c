@@ -313,6 +313,35 @@ static inline void string_token(struct token* token, const string end_delimiter,
 	token->id = GDSCRIPT_UNTERMINATED_STRING;
 }
 
+static inline void string_token_one_line(struct token* token, const char end_delimiter, int32_t* cursor, const char* src, const int32_t length)
+{
+	for (; *cursor < length; ++(*cursor))
+	{
+		const char c = src[*cursor];
+		if (c != '\\')
+		{
+			if (c == end_delimiter)
+			{
+				token->len = *cursor - token->offset + 1;
+				++(*cursor);
+				return;
+			}
+			else if (c == '\n')
+			{
+				token->len = *cursor - token->offset;
+				token->id = GDSCRIPT_UNTERMINATED_STRING;
+				return;
+			}
+		}
+		else
+		{
+			++(*cursor);
+		}
+	}
+	token->len = length - token->offset;
+	token->id = GDSCRIPT_UNTERMINATED_STRING;
+}
+
 static inline void number_token(struct token* token, int32_t* cursor, const char* src, const int32_t length)
 {
 	enum __attribute__((packed))
@@ -529,7 +558,14 @@ static inline void next_token(struct token* token, int32_t* cursor, const char* 
 							token->id = GDSCRIPT_NODE_PATH;
 						}
 						*cursor += l;
-						string_token(token, end_delimiter, cursor, src, length);
+						if (end_delimiter.length == 1)
+						{
+							string_token_one_line(token, end_delimiter.chars[0], cursor, src, length);
+						}
+						else
+						{
+							string_token(token, end_delimiter, cursor, src, length);
+						}
 						goto advance_to_next_token;
 					}
 				}
@@ -644,6 +680,7 @@ static inline void next_token(struct token* token, int32_t* cursor, const char* 
 		}
 		// finally: skip to the next non-whitespace-sans-newline char
 	advance_to_next_token: // NOTE: leave this HERE!
+		;
 		for ( ; *cursor < length; ++(*cursor))
 		{
 			if (!(src[*cursor] == ' ' || src[*cursor] == '\t'))
@@ -651,6 +688,7 @@ static inline void next_token(struct token* token, int32_t* cursor, const char* 
 				return;
 			}
 		}
+		return;
 	}
 	token->offset = length;
 	token->len = 0;
@@ -658,7 +696,7 @@ static inline void next_token(struct token* token, int32_t* cursor, const char* 
 }
 
 
-int32_t lex(source_data_t* src_data, arena_t* backing_arena, arena_t* work_arena, const char* src, const int32_t length)
+int32_t lex(source_data_t* src_data, arena_t* backing_arena, arena_t* work_arena, char const* src, const int32_t length)
 {
 	src_data->src = src;
 	int32_t* offsets = arena_alloc(backing_arena, (length + 128) * sizeof *offsets);
@@ -757,10 +795,10 @@ int32_t lex(source_data_t* src_data, arena_t* backing_arena, arena_t* work_arena
 	{
 		struct stack_token missing_scope = scope_stack.buffer[i];
 		offsets[n] = missing_scope.offset;
-		lens[n] = length - missing_scope.offset;
+		lens[n] = length - missing_scope.offset - 1;
 		ids[n++] = missing_scope.id + missing_delta;
 	}
-	if (scope_stack.size > 0)
+	if (ids[n - 1] != GDSCRIPT_LINE_END)
 	{
 		offsets[n] = length;
 		lens[n] = 0;
@@ -800,7 +838,8 @@ static void token_diagnostics(int32_t* n, int32_t* offsets, int32_t* lens, token
 	const uint8_t missing_delta = GDSCRIPT_MISSING_PAREN_CLOSE - GDSCRIPT_PAREN_CLOSE;
 	// NOTE: last token is GDSCRIPT_EOF, so skip it (ergo *n - 2)
 	#define X(...) stdout_diagnostic(src_data, offsets[i], lens[i], __FILE__, __LINE__, __VA_ARGS__)
-	for (int32_t i = *n - 2; i >= 0; --i)
+	/* for (int32_t i = *n - 2; i >= 0; --i) */
+	for (int32_t i = 0; i < *n - 1; ++i)
 	{
 		switch(ids[i])
 		{
@@ -855,6 +894,7 @@ static void token_diagnostics(int32_t* n, int32_t* offsets, int32_t* lens, token
 		memmove(offsets + i, offsets + i + 1, (*n - i - 1) * sizeof *offsets);
 		memmove(lens + i, lens + i + 1, (*n - i - 1) * sizeof *lens);
 		memmove(ids + i, ids + i + 1, (*n - i - 1) * sizeof *ids);
+		--i;
 		--(*n);
 	}
 	#undef X
