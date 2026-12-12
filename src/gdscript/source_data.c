@@ -175,6 +175,26 @@ const int32_t parse_node_sibling(const source_data_t* source_data, const int32_t
 	return res;
 }
 
+/* const int32_t parse_node_prev_sibling(const source_data_t* source_data, const int32_t idx) */
+/* { */
+/* 	int32_t res = 0; */
+/* 	if (0 < idx && idx < source_data->num_parse_nodes) */
+/* 	{ */
+/* 		const int16_t* depths = source_data->parse_depths; */
+/* 		const int16_t depth = depths[idx]; */
+/* 		for (int32_t i = idx - 1; i > 0 && depths[i] >= depth; --i) */
+/* 		{ */
+/* 			if (depths[i] == depth) */
+/* 			{ */
+/* 				res = i; */
+/* 				break; */
+/* 			} */
+/* 		} */
+/* 	} */
+/* 	return res; */
+/* } */
+
+
 const int32_t parse_node_parent(const source_data_t* source_data, const int32_t idx)
 {
 	int32_t res = 0;
@@ -226,6 +246,53 @@ const int32_t parse_idx_to_token_len(const source_data_t* source_data, const int
 	}
 	return token_len;
 }
+
+const int32_t parse_subtree_first_token_index(const source_data_t* source_data, const int32_t idx)
+{
+	int32_t res = source_data->num_tokens;
+	if (idx > 0)
+	{
+		const int16_t* depths = source_data->parse_depths;
+		const int16_t depth = depths[idx];
+		res = real_token_p(parse_idx_to_token_id(source_data, idx)) ? source_data->parse_to_token_indices[idx] : res;
+		for (int32_t i = idx - 1; i > 0 && depths[i] > depth; --i)
+		{
+			if (real_token_p(parse_idx_to_token_id(source_data, i)))
+			{
+				const int32_t temp = source_data->parse_to_token_indices[i];
+				if (temp < res)
+				{
+					res = temp;
+				}
+			}
+		}
+	}
+	return res != 0 ? res : 0;
+}
+
+const int32_t parse_subtree_last_token_index(const source_data_t* source_data, const int32_t idx)
+{
+	int32_t res = 0;
+	if (idx > 0)
+	{
+		const int16_t* depths = source_data->parse_depths;
+		const int16_t depth = depths[idx];
+		res = real_token_p(parse_idx_to_token_id(source_data, idx)) ? source_data->parse_to_token_indices[idx] : res;
+		for (int32_t i = idx - 1; i > 0 && depths[i] > depth; --i)
+		{
+			if (real_token_p(parse_idx_to_token_id(source_data, i)))
+			{
+				const int32_t temp = source_data->parse_to_token_indices[i];
+				if (temp > res)
+				{
+					res = temp;
+				}
+			}
+		}
+	}
+	return res;
+}
+
 
 const int32_t parse_subtree_source_offset0(const source_data_t* source_data, const int32_t idx)
 {

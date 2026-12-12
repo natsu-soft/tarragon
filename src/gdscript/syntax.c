@@ -30,7 +30,7 @@ enum header_fsm_state
 	HEADER_FSM_EXPECTING_ANNOTATION = 0x00,
 	HEADER_FSM_EXPECTING_CLASS_NAME,
 	HEADER_FSM_EXPECTING_EXTENDS,
-	HEADER_FSM_REMAINDER,
+	HEADER_FSM_EXIT,
 };
 
 static_assert(sizeof(struct metadata_header) % sizeof(int32_t) == 0, "ERROR: sizeof(struct metadata_header) must be divisible by 32 because of degenerate memes");
@@ -40,13 +40,12 @@ static void check_parse_header(int32_t* idx_ptr, struct thread_context* ctx);
 static enum header_fsm_state header_annotation_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header);
 static enum header_fsm_state header_class_name_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header);
 static enum header_fsm_state header_extends_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header);
-static enum header_fsm_state header_remainder_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header);
-static void check_node(int32_t* idx_ptr, struct thread_context* ctx);
-static void check_line(struct metadata_header* header, const int32_t idx);
 
-static void check_annotation_tool(uint8_t* header_flags, struct metadata_header* header, const int32_t tool_idx);
+static void check_node(int32_t* idx_ptr, struct thread_context* ctx);
+static void check_line(struct metadata_header const* header, const int32_t idx);
+
 static void check_annotation_abstract(uint8_t* header_flags, struct metadata_header* header, const int32_t tool_idx);
-static void check_annotation(struct metadata_header* header, const int32_t idx);
+static void check_annotations(struct metadata_header const* header, const int32_t idx);
 
 static void check_unary_operation(struct metadata_header* header, const int32_t idx);
 static void check_binary_operation(struct metadata_header* header, const int32_t idx);
@@ -61,6 +60,8 @@ static void check_parse_group(struct metadata_header* header, const int32_t idx)
 static void check_parse_array(struct metadata_header* header, const int32_t idx);
 
 static bool valid_period_expr(source_data_t const* src_data, const int32_t idx);
+static inline int32_t num_annotation_params(source_data_t const* src_data, const int32_t idx);
+
 
 
 void syntax_check(struct bitset* index_set, struct bitset* semantic_set, source_data_t* src_data)
@@ -102,7 +103,7 @@ static void check_parse_header(int32_t* idx_ptr, struct thread_context* ctx)
 	source_data_t* src_data = header->src_data;
 	int32_t cursor = parse_node_child(src_data, idx);
 	uint32_t state = HEADER_FSM_EXPECTING_ANNOTATION;
-	struct i32_stack idx_stack =
+	struct i32_stack index_stack =
 	{
 		.buffer = scratch_alloc(1024),
 		.cap = 1024 >> 6
@@ -112,25 +113,39 @@ static void check_parse_header(int32_t* idx_ptr, struct thread_context* ctx)
 		token_id_t id = parse_idx_to_token_id(src_data, cursor);
 		while (id == GDSCRIPT_LINE_END || id == GDSCRIPT_SEMICOLON)
 		{
-			i32_stack_push(&idx_stack, cursor);
+			i32_stack_push(&index_stack, cursor);
 			cursor = parse_node_child(src_data, cursor);
 			id = parse_idx_to_token_id(src_data, idx);
 		}
 		switch (state)
 		{
 		case HEADER_FSM_EXPECTING_ANNOTATION:
-			state = header_annotation_state(id, &cursor, &idx_stack, header);
+			state = header_annotation_state(id, &cursor, &index_stack, header);
 			break;
 		case HEADER_FSM_EXPECTING_CLASS_NAME:
-			state = header_class_name_state(id, &cursor, &idx_stack, header);
+			state = header_class_name_state(id, &cursor, &index_stack, header);
 			break;
 		case HEADER_FSM_EXPECTING_EXTENDS:
-			state = header_extends_state(id, &cursor, &idx_stack, header);
+			state = header_extends_state(id, &cursor, &index_stack, header);
 			break;
-		case HEADER_FSM_REMAINDER:
-			state = header_remainder_state(id, &cursor, &idx_stack, header);
+		case HEADER_FSM_EXIT:
 			break;
 		}
+		cursor = parse_node_sibling(src_data, cursor);
+		while (cursor == 0 && index_stack.size > 0)
+		{
+			cursor = parse_node_sibling(src_data, i32_stack_pop(&index_stack));
+		}
+
+	}
+	if (cursor != 0)
+	{
+		const int32_t i0 = parse_subtree_first_token_index(src_data, cursor);
+		const int32_t i1 = parse_subtree_last_token_index(src_data, idx);
+		const int32_t offset = src_data->token_offsets[i0];
+		const int32_t len = src_data->token_offsets[i1] + src_data->token_lens[i1] - offset;
+		stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+						  ERR_UNEXPECTED_PREAMBLE_TOKEN, len, src_data->src + offset);
 	}
 }
 
@@ -153,20 +168,6 @@ static enum header_fsm_state header_annotation_state(const token_id_t id, int32_
 							  ERR_ANNOTATION_NOT_PARAMETERIZABLE, parse_idx_to_token_len(src_data, *cursor),
 							  src_data->src + parse_idx_to_token_offset(src_data, *cursor));
 		}
-		for(*cursor = parse_node_sibling(src_data, *cursor);
-			*cursor != 0;
-			*cursor = parse_node_sibling(src_data, *cursor))
-		{
-			int32_t offset, len;
-			parse_subtree_source_offset_and_len(&offset, &len, header->src_data, *cursor);
-			stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
-							  ERR_MISPLACED_ANNOTATION, parse_idx_to_token_len(src_data, *cursor),
-							  src_data->src + parse_idx_to_token_offset(src_data, *cursor));
-		}
-		do
-		{
-			*cursor = parse_node_sibling(src_data, i32_stack_pop(index_stack));
-		} while(index_stack->size > 0 && *cursor == 0);
 		res = HEADER_FSM_EXPECTING_CLASS_NAME;
 	}
 	else if (annotation_p(id))
@@ -176,11 +177,6 @@ static enum header_fsm_state header_annotation_state(const token_id_t id, int32_
 		stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
 						  ERR_MISPLACED_ANNOTATION, parse_idx_to_token_len(src_data, *cursor),
 						  src_data->src + parse_idx_to_token_offset(src_data, *cursor));
-		*cursor = parse_node_sibling(src_data, *cursor);
-		while (cursor == 0 && index_stack->size > 0)
-		{
-			*cursor = parse_node_sibling(src_data, i32_stack_pop(index_stack));
-		}
 	}
 	else if (id == GDSCRIPT_CLASS_NAME)
 	{
@@ -225,16 +221,23 @@ static enum header_fsm_state header_class_name_state(const token_id_t id, int32_
 		{
 			bitset_add(header->index_set, *cursor);
 		}
-		*cursor = parse_node_sibling(src_data, *cursor);
-		while (*cursor == 0 && index_stack->size > 0)
-		{
-			*cursor = parse_node_sibling(src_data, i32_stack_pop(index_stack));
-		}
 		res = HEADER_FSM_EXPECTING_EXTENDS;
 	}
 	else if (id == GDSCRIPT_EXTENDS)
 	{
 		res = header_extends_state(id, cursor, index_stack, header);
+	}
+	else if (id == PARSE_ANNOTATIONS)
+	{
+		i32_stack_push(index_stack, *cursor);
+		*cursor = parse_node_child(header->src_data, *cursor);
+	}
+	else if (annotation_p(id))
+	{
+		const int32_t offset = parse_idx_to_token_offset(src_data, *cursor);
+		const int32_t len = parse_idx_to_token_len(src_data, *cursor);
+		stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+						  ERR_MISPLACED_ANNOTATION, len, src_data->src + offset);
 	}
 	else
 	{
@@ -242,11 +245,6 @@ static enum header_fsm_state header_class_name_state(const token_id_t id, int32_
 		parse_subtree_source_offset_and_len(&offset, &len, src_data, *cursor);
 		stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
 						  ERR_EXPECTED_CLASS_NAME, len, src_data->src + offset);
-		*cursor = parse_node_sibling(src_data, *cursor);
-		while(*cursor == 0)
-		{
-			*cursor = parse_node_sibling(src_data, i32_stack_pop(index_stack));
-		}
 	}
 	return res;
 }
@@ -277,7 +275,19 @@ static enum header_fsm_state header_extends_state(const token_id_t id, int32_t* 
 		{
 			bitset_add(header->semantic_set, *cursor);
 		}
-		res = HEADER_FSM_REMAINDER;
+		res = HEADER_FSM_EXIT;
+	}
+	else if (id == PARSE_ANNOTATIONS)
+	{
+		i32_stack_push(index_stack, *cursor);
+		*cursor = parse_node_child(header->src_data, *cursor);
+	}
+	else if (annotation_p(id))
+	{
+		const int32_t offset = parse_idx_to_token_offset(src_data, *cursor);
+		const int32_t len = parse_idx_to_token_len(src_data, *cursor);
+		stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+						  ERR_MISPLACED_ANNOTATION, len, src_data->src + offset);
 	}
 	else /* TODO: unique diagnostics for class_name, @abstract, @tool, etc. */
 	{
@@ -289,81 +299,88 @@ static enum header_fsm_state header_extends_state(const token_id_t id, int32_t* 
 	return res;
 }
 
-static enum header_fsm_state header_remainder_state(const token_id_t id, int32_t* cursor, struct i32_stack* index_stack, struct metadata_header const* header)
+static void check_annotations(struct metadata_header const* header, const int32_t idx)
 {
-	if (id == PARSE_SCOPE)
+	source_data_t const* src_data = header->src_data;
+	int32_t cursor = parse_node_child(header->src_data, idx);
+	// cursor WILL != 0 at the start, so dont worry about it :)
+	int32_t offset;
+	int32_t len;
+	int32_t num_params;
+	while(cursor != 0)
 	{
+		const token_id_t annotation_id = parse_idx_to_token_id(src_data, cursor);
+		num_params = num_annotation_params(src_data, cursor);
+		switch (annotation_id)
+		{
+		case GDSCRIPT_UNKNOWN_ANNOTATION:
+			offset = parse_idx_to_token_offset(src_data, cursor);
+			len = parse_idx_to_token_offset(src_data, cursor);
+			stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__,
+							  ERR_UNKNOWN_ANNOTATION, len, src_data->src + offset);
+			break;
+#define X(ID, _, __, MIN, MAX) case GDSCRIPT_##ID: \
+			if (MIN == 0 && MAX == 0 && num_params != 0) \
+			{ \
+				offset = parse_idx_to_token_offset(src_data, cursor); \
+				len = parse_idx_to_token_offset(src_data, cursor); \
+				stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__, \
+								  ERR_ANNOTATION_NOT_PARAMETERIZABLE, len, src_data->src + offset); \
+			} \
+			else if(num_params < MIN) \
+			{ \
+				offset = parse_idx_to_token_offset(src_data, cursor); \
+				len = parse_idx_to_token_offset(src_data, cursor); \
+				stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__, \
+								  ERR_ANNOTATION_PARAM_MIN_COUNT, len, src_data->src + offset, \
+								  MIN, num_params);								\
+			} \
+			else if (MAX != -1 && MAX < num_params) \
+			{ \
+				offset = parse_idx_to_token_offset(src_data, cursor); \
+				len = parse_idx_to_token_offset(src_data, cursor); \
+				stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__, \
+								  ERR_ANNOTATION_PARAM_MAX_COUNT, len, src_data->src + offset, \
+								  MAX, num_params);								\
+			} \
+			break;
+		GDSCRIPT_ANNOTATIONS
+			#undef X
+		}
+		// just fuck my branch prediction up
+		if (annotation_id != GDSCRIPT_TOOL) { ; }
+		else
+		{
+			offset = parse_idx_to_token_offset(src_data, cursor);
+			len = parse_idx_to_token_offset(src_data, cursor);
+			stdout_diagnostic(src_data, offset, len, __FILE__, __LINE__, ERR_LATE_TOOL);
+		}
 	}
-	else
-	{
-	}
-	return HEADER_FSM_REMAINDER;
 }
-
-
-static void check_annotation(struct metadata_header* header, const int32_t idx)
-{
-	/* TODO */
-}
-
 
 static void check_node(int32_t* idx_ptr, struct thread_context* ctx)
 {
 	const int32_t idx = *idx_ptr;
 	struct metadata_header* header = ((struct metadata_header*)(idx_ptr - idx)) - 1;
-	source_data_t* src_data = header->src_data;
-	#define diagnostic(A)  \
-		stdout_diagnostic(src_data, parse_idx_to_token_offset(src_data, idx), parse_idx_to_token_len(src_data, idx), __FILE__, __LINE__, A)
-	#define CHECK_LIST \
-		X(GDSCRIPT_EXPORT_CATEGORY ... GDSCRIPT_WARNING_IGNORE, check_annotation(header, idx)) \
-		X(GDSCRIPT_OP_IS ... GDSCRIPT_OP_GREATER_THAN, check_binary_operation(header, idx)) \
-		X(GDSCRIPT_OP_NOT ... GDSCRIPT_OP_BOOL_NOT, check_unary_operation(header, idx)) \
-		X(GDSCRIPT_PERIOD, check_period_expression(header, idx))	\
-		X(PARSE_GROUP, check_parse_group(header, idx))				\
-		X(GDSCRIPT_LINE_END, check_line(header, idx))				\
-		X(GDSCRIPT_SEMICOLON, check_line(header, idx))				\
-		X(GDSCRIPT_TOOL, diagnostic(ERR_LATE_TOOL))					\
-		X(GDSCRIPT_UNKNOWN_ANNOTATION, diagnostic(ERR_UNKNOWN_ANNOTATION))
 	switch (parse_idx_to_token_id(header->src_data, idx))
 	{
-	#define X(A, ...) case A: do { __VA_ARGS__; } while (0); break;
-		CHECK_LIST
-	#undef X
-	case GDSCRIPT_ABSTRACT:
-		// TODO: force certain check
+	case GDSCRIPT_LINE_END: __attribute__((fallthrough));
+	case GDSCRIPT_SEMICOLON:
+		check_line(header, idx);
 		break;
+	case PARSE_ANNOTATIONS: check_annotations(header, idx); break;
 	default: /* lol. lmao even. */;
-		// annotation params handled by their specific annotations
-		;
 	}
-	#undef diagnostic
 }
 
-static void check_line(struct metadata_header* header, const int32_t idx)
+#error continue here. You need SOMETHING that'll provide the "context" for a line
+static void check_line(struct metadata_header const* header, const int32_t idx)
 {
-	int32_t i = 0;
-	// TODO: syntax check based on context (i.e. in function, var get/set, top-class, subclass, etc.)
-	const source_data_t* src_data = header->src_data;
-	while (parse_node_iterate_children(&i, header->src_data, idx))
+	source_data_t const* src_data = header->src_data;
+	int32_t cursor = parse_node_child(src_data, idx);
+	while(cursor != 0)
 	{
-		const token_id_t id = parse_idx_to_token_id(src_data, i);
-		// TODO: STATIC HANDLING
-		if (annotation_p(id))
-		{
-			break;
-		}
-		// NOTE: just skip semicolons nbd
-		else if (id == GDSCRIPT_STATIC)
-		{
-			// TODO static path
-		}
-		else if (id == GDSCRIPT_FUNC)
-		{
-			check_func_decl(header, i);
-		}
 	}
-	// annotation(s)
-	/* TODO */
 }
 
 static void check_unary_operation(struct metadata_header* header, const int32_t idx)
@@ -500,4 +517,28 @@ static bool valid_period_expr(source_data_t const* src_data, const int32_t idx)
 	{
 		return false;
 	}
+}
+
+static inline int32_t num_annotation_params(source_data_t const* src_data, const int32_t idx)
+{
+	const int32_t id = parse_idx_to_token_id(src_data, idx);
+	int32_t res = 0;
+	if (annotation_p(id))
+	{
+		int32_t cursor = parse_node_child(src_data, idx);
+		if (parse_idx_to_token_id(src_data, cursor) == PARSE_ANNOTATION_PARAMS)
+		{
+			cursor = parse_node_child(src_data, idx);
+			while (cursor != 0)
+			{
+				const token_id_t child_id = parse_idx_to_token_id(src_data, cursor);
+				if (child_id != GDSCRIPT_PAREN_OPEN && child_id != GDSCRIPT_PAREN_CLOSE)
+				{
+					++res;
+				}
+				cursor = parse_node_sibling(src_data, cursor);
+			}
+		}
+	}
+	return res;
 }
