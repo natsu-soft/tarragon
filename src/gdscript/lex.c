@@ -844,7 +844,7 @@ static void token_diagnostics(int32_t* n, int32_t* offsets, int32_t* lens, token
 		switch(ids[i])
 		{
 		case GDSCRIPT_UNTERMINATED_STRING:
-			X(ERR_UNTERMINATED_STRING);
+			X(ERR_UNTERMINATED_STRING, lens[i], src + offsets[i]);
 			ids[i] = GDSCRIPT_STRING;
             break;
 		case GDSCRIPT_PERVERTED_NUMBER:
