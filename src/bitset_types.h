@@ -5,7 +5,7 @@
 
 struct bitset
 {
-	_Atomic(uint8_t)* bits;
+	uint8_t* bits;
 };
 
 

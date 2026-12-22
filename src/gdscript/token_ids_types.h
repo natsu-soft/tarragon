@@ -211,14 +211,14 @@
 	X(ELIF,		  "elif",			4) \
 	X(FUNC,		  "func",		 	4) \
 	X(FOR,		  "for",			3) \
-	X(WHEN,	  "when",			4) \
 	X(WHILE,	  "while",			5) \
 	X(MATCH,	  "match",			5) \
+	X(WHEN,	  "when",			4) \
+	X(CLASS,	  "class",			5) \
 	X(BREAK,	  "break",			5) \
 	X(CONTINUE,	  "continue",		8) \
 	X(PASS,		  "pass",			4) \
 	X(RETURN,	  "return",			6) \
-	X(CLASS,	  "class",			5) \
 	X(CLASS_NAME, "class_name",     10) \
 	X(EXTENDS,	  "extends",		7) \
 	X(SELF,		  "self",			4) \
@@ -278,8 +278,11 @@
 
 #define GDSCRIPT_WARNINGS \
 	X(BULLSHIT) \
-	X(THIS_BULLSHIT) \
+	X(THIS_BULLSHIT)
 
+#warning YOU NEED MORE NUMBER ERRORS
+#warning YOU NEED MORE IDENTIFIER ERRORS
+// OR you could scan them whilestve throwing errors & figure out WHAT exactly is wrong
 #define GDSCRIPT_ERRORS \
 	X(SEEK_CHRIST) \
 	X(UNTERMINATED_STRING) \

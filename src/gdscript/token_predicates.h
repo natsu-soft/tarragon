@@ -59,5 +59,15 @@ static inline uint8_t expression_p(const token_id_t id)
 		(GDSCRIPT_OP_IS <= id && id <= GDSCRIPT_OP_GREATER_THAN);
 }
 
+/* static inline uint8_t context_p(const token_id_t id) */
+/* { */
+/* 	return id == PARSE_ANNOTATION_PARAMS || id == PARSE_FUNC_SIG || */
+/* 		id == GDSCRIPT_CLASS || */
+/* 		id == GDSCRIPT_FUNC || id == PARSE_LAMBDA || */
+/* 		id == GDSCRIPT_STATIC || id == GDSCRIPT_VAR || id == GDSCRIPT_CONST || */
+/* 		id == GDSCRIPT_IF || id == GDSCRIPT_ELIF || id == GDSCRIPT_ELSE || */
+/* 		id == GDSCRIPT_FOR || id == GDSCRIPT_WHILE || id == GDSCRIPT_MATCH; */
+/* } */
+
 
 #endif /* End TOKEN_PREDICATES */

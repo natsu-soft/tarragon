@@ -358,6 +358,7 @@ static void check_annotations(struct metadata_header const* header, const int32_
 	}
 }
 
+
 static void check_node(int32_t* idx_ptr, struct thread_context* ctx)
 {
 	const int32_t idx = *idx_ptr;
@@ -368,16 +369,49 @@ static void check_node(int32_t* idx_ptr, struct thread_context* ctx)
 	case GDSCRIPT_SEMICOLON:
 		check_line(header, idx);
 		break;
+	case PARSE_FUNC_CALL:
+		bitset_add(header->semantic_set, idx);
+		break;
 	case PARSE_ANNOTATIONS: check_annotations(header, idx); break;
 	default: /* lol. lmao even. */;
 	}
 }
 
-#error continue here. You need SOMETHING that'll provide the "context" for a line
+// idx is a line end OR a semicolon
+// therefor to find a LINE's context go up
+// if scope
 static void check_line(struct metadata_header const* header, const int32_t idx)
 {
 	source_data_t const* src_data = header->src_data;
+	token_id_t context = GDSCRIPT_NONE;
+	for (int32_t i = parse_node_parent(src_data, idx);
+		 i != 0;
+		 i = parse_node_parent(src_data, idx))
+	{
+		token_id_t context = parse_idx_to_token_id(src_data, i);
+		if (context == GDSCRIPT_LINE_END || context == GDSCRIPT_SEMICOLON)
+		{
+			int32_t temp = parse_node_child(src_data, i);
+			context = parse_idx_to_token_id(src_data, temp);
+		check_context:
+			if ((GDSCRIPT_IF <= context && context <= GDSCRIPT_MATCH) ||
+				context == GDSCRIPT_CLASS)
+			{
+				break;
+			}
+			else if (context == PARSE_ANNOTATIONS)
+			{
+				context = parse_idx_to_token_id(src_data, parse_node_sibling(src_data, temp));
+				goto check_context;
+			}
+		}
+		else if (context == PARSE_LAMBDA)
+		{
+			break;
+		}
+	}
 	int32_t cursor = parse_node_child(src_data, idx);
+	// NOTE: don't descend
 	while(cursor != 0)
 	{
 	}

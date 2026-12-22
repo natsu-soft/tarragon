@@ -175,6 +175,24 @@ const int32_t parse_node_sibling(const source_data_t* source_data, const int32_t
 	return res;
 }
 
+const int32_t parse_node_first_sibling(const source_data_t* source_data, const int32_t idx)
+{
+	int32_t res = 0;
+	if (0 < idx && idx < source_data->num_parse_nodes)
+	{
+		const int16_t* depths = source_data->parse_depths;
+		const int16_t depth = depths[idx];
+		for (int32_t i = idx + 1; i < source_data->num_parse_nodes && depths[i] >= depth; ++i)
+		{
+			if (depths[i] == depth)
+			{
+				res = i;
+			}
+		}
+	}
+	return res;
+}
+
 /* const int32_t parse_node_prev_sibling(const source_data_t* source_data, const int32_t idx) */
 /* { */
 /* 	int32_t res = 0; */
@@ -226,6 +244,7 @@ const token_id_t parse_idx_to_token_id(const source_data_t* source_data, const i
 	}
 	return res;
 }
+
 
 const int32_t parse_idx_to_token_offset(const source_data_t* source_data, const int32_t idx)
 {
